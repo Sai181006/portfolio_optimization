@@ -103,19 +103,6 @@ The mean of the worst 5% outcomes.
 
 ---
 
-## Example Outputs
-
-### Efficient Frontier
-![Efficient Frontier](images/efficient_frontier.png)
-
-### Monte Carlo Simulation Paths
-![Monte Carlo Paths](images/monte_carlo_paths.png)
-
-### Portfolio Value Distribution
-![Distribution](images/distribution.png)
-
----
-
 ## How to Run
 
 1. Clone the repository
@@ -132,6 +119,3 @@ The mean of the worst 5% outcomes.
 
     python main.py
 
----
-
-## Project Structure
