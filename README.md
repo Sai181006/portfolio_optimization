@@ -70,7 +70,15 @@ Conditional Value at Risk (CVaR):
 The mean of the worst 5% outcomes.
 
 ---
+## Key Takeaways
 
+- Diversification reduces portfolio risk.
+- Sharpe optimization shifts allocation toward assets with higher risk-adjusted returns.
+- Monte Carlo simulation highlights downside risk beyond average return.
+- VaR underestimates extreme tail risk
+- CVaR provides deeper insight.
+
+---
 ## Features
 
 - Markowitz portfolio optimization
