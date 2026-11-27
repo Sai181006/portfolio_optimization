@@ -14,6 +14,7 @@ dependencies = [
     "matplotlib",
     "numpy",
     "pandas",
+    "plotly",
     "pyarrow",
     "requests",
     "scikit-learn",

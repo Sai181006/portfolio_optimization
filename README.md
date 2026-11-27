@@ -112,6 +112,21 @@ Web app:
 uv run streamlit run app.py
 ```
 
+The app has tabs for allocation, the efficient frontier, backtesting and risk. It reads
+Yahoo Finance, your own price CSV, or built-in synthetic sample data.
+
+## Deployment
+
+Docker:
+
+```
+docker build -t portopt .
+docker run -p 8501:8501 portopt
+```
+
+Streamlit Community Cloud: create a new app from this repository and choose `app.py` as the
+entry point.
+
 ## Development
 
 ```

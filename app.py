@@ -1,94 +1,221 @@
-import datetime
-import warnings
+"""Streamlit app: uv run streamlit run app.py"""
 
-import matplotlib.pyplot as plt
+import datetime
+import io
+import sys
+import warnings
+from pathlib import Path
+
 import streamlit as st
 
-from portopt import data, estimators, optimize, rates, risk
+sys.path.insert(0, str(Path(__file__).parent / "src"))
+
+from portopt import (  # noqa: E402
+    charts,
+    data,
+    estimators,
+    optimize,
+    rates,
+    report,
+    risk,
+    sample,
+    scenarios,
+    var_backtest,
+)
+from portopt.strategies import STRATEGIES  # noqa: E402
+
+CUSTOM = "Max Sharpe (custom settings)"
+SOURCES = ("Yahoo Finance", "Upload CSV", "Sample data (synthetic)")
+
+st.set_page_config(page_title="Portfolio Lab", page_icon="📈", layout="wide")
+
+
+@st.cache_data(ttl=3600)
+def latest_rate():
+    return rates.latest_rate()
+
+
+@st.cache_data(ttl=3600, show_spinner="Loading prices...")
+def load_prices(source, tickers, start, end, upload):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", UserWarning)
+        if source == SOURCES[0]:
+            prices = data.get_prices(data.parse_tickers(tickers), start, end)
+        elif source == SOURCES[1]:
+            if upload is None:
+                raise ValueError("Choose a CSV file first.")
+            prices = data.load_csv(io.BytesIO(upload))
+        else:
+            prices = sample.sample_prices()
+    return prices, [str(w.message) for w in caught if w.category is UserWarning]
+
+
+@st.cache_data(show_spinner="Running the walk-forward backtest...")
+def backtest_study(returns, rate, window, cost_bps, historical_rates):
+    series = report.rate_series(returns.index, None if historical_rates else rate)
+    return report.run_study(returns, series, window=window, cost_bps=cost_bps)
+
+
+@st.cache_data(show_spinner="Checking VaR forecasts...")
+def var_accuracy(series):
+    return var_backtest.evaluate(series)
+
+
+def allocation_tab(settings, returns, mu, cov, weights):
+    rate = settings["rate"]
+    ret = optimize.portfolio_return(weights, mu)
+    vol = optimize.portfolio_volatility(weights, cov)
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Expected annual return", f"{ret:.2%}")
+    col2.metric("Volatility", f"{vol:.2%}")
+    col3.metric("Sharpe ratio", f"{(ret - rate) / vol:.2f}")
+    st.caption("These figures describe the data used for fitting. See Backtest for evidence.")
+    st.plotly_chart(charts.weights_chart(weights))
+    table = weights.rename("Weight").rename_axis("Asset")
+    st.dataframe(table.map("{:.2%}".format))
+    st.download_button("Download weights", table.to_csv(), "weights.csv", "text/csv")
+
+
+def backtest_tab(settings, returns):
+    col1, col2 = st.columns(2)
+    longest = max(len(returns) - 63, 126)
+    window = col1.number_input("Estimation window (days)", 126, longest, min(504, longest), 63)
+    cost = col2.number_input("Trading cost (basis points)", 0.0, 200.0, 10.0, 5.0)
+    if st.button("Run backtest"):
+        st.session_state["backtest"] = (window, cost)
+    if "backtest" not in st.session_state:
+        st.info("Tests seven strategies on data they have not seen. Takes up to a minute.")
+        return
+    window, cost = st.session_state["backtest"]
+    historical = settings["source"] != SOURCES[2]
+    try:
+        study = backtest_study(returns, settings["rate"], window, cost, historical)
+    except (ValueError, OSError) as error:
+        st.error(str(error))
+        return
+    st.success(study.conclusion)
+    st.plotly_chart(charts.growth_chart(study.results))
+    st.plotly_chart(charts.drawdown_chart(study.results))
+    st.subheader("Performance")
+    st.dataframe(report.format_table(study.metrics))
+    st.subheader("Verdict against equal weight")
+    st.dataframe(report.format_table(study.verdict))
+    st.caption(
+        "Better means a higher Sharpe ratio that survives a block bootstrap, a correction "
+        "for testing several strategies and higher trading costs."
+    )
+    st.download_button("Download verdict", study.verdict.to_csv(), "verdict.csv", "text/csv")
+
+
+def risk_tab(settings, returns, weights):
+    investment = settings["investment"]
+    method = st.selectbox("Simulation model", scenarios.METHODS, index=1)
+    try:
+        values = scenarios.simulate_values(returns, weights, investment, method=method)
+    except ValueError as error:
+        st.error(str(error))
+        return
+    var = risk.value_at_risk(values)
+    cvar = risk.conditional_value_at_risk(values)
+    col1, col2 = st.columns(2)
+    col1.metric("95% Value at Risk (1 year)", f"{var:,.0f}")
+    col2.metric("95% Conditional VaR (1 year)", f"{cvar:,.0f}")
+    st.plotly_chart(charts.distribution_chart(values, investment, var, cvar))
+
+    stress = scenarios.stress_test(returns, weights)
+    if not stress.empty and settings["source"] != SOURCES[2]:
+        st.subheader("Past crises")
+        st.dataframe(stress.map("{:.1%}".format))
+
+    if st.button("Check forecast accuracy"):
+        st.session_state["accuracy"] = True
+    if st.session_state.get("accuracy"):
+        try:
+            table = var_accuracy(scenarios.portfolio_series(returns, weights))
+        except ValueError as error:
+            st.error(str(error))
+            return
+        st.subheader("One day 95% VaR accuracy")
+        st.dataframe(report.format_table(table))
+
 
 st.title("📈 Portfolio Optimization & Risk Analysis")
 st.caption("For education only. Not investment advice. Past performance does not predict results.")
 
-tickers_input = st.text_input("Stock tickers (comma separated)", "AAPL,GOOG,MSFT")
-start_date = st.date_input("Start date", value=datetime.date(2020, 1, 1))
-end_date = st.date_input("End date", value=datetime.date.today())
-initial_investment = st.number_input("Initial investment", min_value=1.0, value=100000.0)
-default_rate, rate_source = st.cache_data(ttl=3600)(rates.latest_rate)()
-risk_free_rate = (
-    st.number_input(
-        "Risk-free rate (%)", 0.0, 20.0, round(default_rate * 100, 2), 0.25, help=rate_source
+with st.sidebar:
+    source = st.radio("Data", SOURCES)
+    tickers = st.text_input("Tickers (comma separated)", "AAPL,GOOG,MSFT,JNJ,XOM,TLT")
+    start = st.date_input("Start date", datetime.date(2018, 1, 1))
+    end = st.date_input("End date", datetime.date.today())
+    upload = st.file_uploader("Price CSV: date column, then one column per asset", type="csv")
+    investment = st.number_input("Initial investment", min_value=1.0, value=100000.0)
+    default_rate, rate_source = latest_rate()
+    rate = (
+        st.number_input(
+            "Risk-free rate (%)", 0.0, 20.0, round(default_rate * 100, 2), 0.25, help=rate_source
+        )
+        / 100
     )
-    / 100
-)
-return_method = st.selectbox("Expected return estimate", estimators.RETURNS, index=1)
-cov_method = st.selectbox("Covariance estimate", list(estimators.COVARIANCE), index=1)
-max_weight = st.slider("Maximum weight per asset", 0.1, 1.0, 1.0, 0.05)
+    strategy = st.selectbox("Strategy", [CUSTOM, *STRATEGIES])
+    return_method = st.selectbox("Expected returns", estimators.RETURNS, index=1)
+    cov_method = st.selectbox("Covariance", list(estimators.COVARIANCE), index=1)
+    max_weight = st.slider("Maximum weight (custom settings)", 0.1, 1.0, 1.0, 0.05)
+    run = st.button("Run analysis", type="primary")
 
-if start_date >= end_date:
-    st.error("Start date must be earlier than end date.")
+if run:
+    if source == SOURCES[0] and start >= end:
+        st.error("Start date must be earlier than end date.")
+        st.stop()
+    st.session_state.pop("backtest", None)
+    st.session_state.pop("accuracy", None)
+    st.session_state["settings"] = {
+        "source": source,
+        "tickers": tickers,
+        "start": str(start),
+        "end": str(end),
+        "upload": upload.getvalue() if upload else None,
+        "investment": investment,
+        "rate": rate,
+        "strategy": strategy,
+        "return_method": return_method,
+        "cov_method": cov_method,
+        "max_weight": max_weight,
+    }
+
+settings = st.session_state.get("settings")
+if settings is None:
+    st.info("Choose your inputs in the sidebar, then select Run analysis.")
     st.stop()
 
+try:
+    prices, notes = load_prices(
+        *(settings[key] for key in ("source", "tickers", "start", "end", "upload"))
+    )
+    returns = data.calculate_returns(prices)
+    mu, cov = estimators.estimate(
+        returns, settings["return_method"], settings["cov_method"], settings["rate"]
+    )
+    custom = settings["strategy"] == CUSTOM
+    limit = settings["max_weight"] if custom else 1.0
+    if custom:
+        weights = optimize.max_sharpe(mu, cov, settings["rate"], max_weight=limit)
+    else:
+        weights = STRATEGIES[settings["strategy"]](returns, settings["rate"])
+except (ValueError, RuntimeError, OSError) as error:
+    st.error(str(error))
+    st.stop()
 
-@st.cache_data(ttl=3600, show_spinner="Downloading prices...")
-def load_prices(tickers, start, end):
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always", UserWarning)
-        prices = data.get_prices(list(tickers), start, end)
-    return prices, [str(w.message) for w in caught if w.category is UserWarning]
+for note in notes:
+    st.warning(note)
+if settings["source"] == SOURCES[2]:
+    st.warning("Sample data is randomly generated. It says nothing about real markets.")
 
-
-if st.button("Run analysis"):
-    try:
-        tickers = data.parse_tickers(tickers_input)
-        prices, notes = load_prices(tuple(tickers), str(start_date), str(end_date))
-        returns = data.calculate_returns(prices)
-        mu, cov = estimators.estimate(returns, return_method, cov_method, risk_free_rate)
-        weights = optimize.max_sharpe(mu, cov, risk_free_rate, max_weight=max_weight)
-        frontier = optimize.efficient_frontier(mu, cov, max_weight=max_weight)
-    except (ValueError, RuntimeError) as error:
-        st.error(str(error))
-        st.stop()
-
-    for note in notes:
-        st.warning(note)
-
-    opt_return = optimize.portfolio_return(weights, mu)
-    opt_vol = optimize.portfolio_volatility(weights, cov)
-
-    st.subheader("Optimal allocation (maximum Sharpe)")
-    st.dataframe(weights.rename("Weight").map("{:.2%}".format))
-    col1, col2, col3 = st.columns(3)
-    col1.metric("Expected annual return", f"{opt_return:.2%}")
-    col2.metric("Volatility", f"{opt_vol:.2%}")
-    col3.metric("Sharpe ratio", f"{(opt_return - risk_free_rate) / opt_vol:.2f}")
-
-    results, _ = optimize.random_portfolios(5000, mu, cov, risk_free_rate)
-    fig1, ax1 = plt.subplots()
-    points = ax1.scatter(results[1], results[0], c=results[2], cmap="viridis", s=8)
-    ax1.scatter(opt_vol, opt_return, color="red", marker="*", s=200, label="Max Sharpe")
-    ax1.plot(frontier["volatility"], frontier["return"], color="black", label="Efficient frontier")
-    ax1.set_xlabel("Volatility")
-    ax1.set_ylabel("Return")
-    ax1.set_title("Efficient frontier and random portfolios")
-    ax1.legend()
-    fig1.colorbar(points, label="Sharpe ratio")
-    st.pyplot(fig1)
-    plt.close(fig1)
-
-    simulations = risk.simulate_gbm(initial_investment, opt_return, opt_vol)
-    var = risk.value_at_risk(simulations)
-    cvar = risk.conditional_value_at_risk(simulations)
-
-    st.subheader("Monte Carlo risk analysis (1 year)")
-    fig2, ax2 = plt.subplots()
-    ax2.hist(simulations[-1], bins=50, alpha=0.7)
-    ax2.axvline(initial_investment - var, color="red", linestyle="--", label="95% VaR")
-    ax2.axvline(initial_investment - cvar, color="black", linestyle=":", label="95% CVaR")
-    ax2.set_title("Portfolio value distribution")
-    ax2.legend()
-    st.pyplot(fig2)
-    plt.close(fig2)
-
-    col1, col2 = st.columns(2)
-    col1.metric("95% Value at Risk", f"{var:,.0f}")
-    col2.metric("95% Conditional VaR", f"{cvar:,.0f}")
+allocation, frontier, history, danger = st.tabs(["Allocation", "Frontier", "Backtest", "Risk"])
+with allocation:
+    allocation_tab(settings, returns, mu, cov, weights)
+with frontier:
+    st.plotly_chart(charts.frontier_chart(mu, cov, weights, settings["rate"], limit))
+with history:
+    backtest_tab(settings, returns)
+with danger:
+    risk_tab(settings, returns, weights)

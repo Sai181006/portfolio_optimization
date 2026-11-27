@@ -56,7 +56,10 @@ def clean_prices(prices: pd.DataFrame, tickers: Sequence[str]) -> pd.DataFrame:
 
 def download_prices(tickers: Sequence[str], start: str, end: str) -> pd.DataFrame:
     """Download adjusted close prices from Yahoo Finance."""
-    data = yf.download(list(tickers), start=start, end=end, auto_adjust=True, progress=False)
+    # Parallel downloads can lock yfinance's local database, so fetch one at a time.
+    data = yf.download(
+        list(tickers), start=start, end=end, auto_adjust=True, progress=False, threads=False
+    )
     if data is None or data.empty:
         raise ValueError("No price data returned. Check the tickers, dates and connection.")
     close = data["Close"]
