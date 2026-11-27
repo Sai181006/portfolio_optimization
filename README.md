@@ -2,6 +2,8 @@
 
 > For education only. This is not investment advice. Past performance does not predict future results.
 
+![Web app demo](docs/images/demo.gif)
+
 ## Overview
 
 This project implements Modern Portfolio Theory (Markowitz optimization) combined with Monte Carlo simulation to analyze portfolio risk and return.
