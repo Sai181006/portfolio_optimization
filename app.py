@@ -4,16 +4,7 @@ import warnings
 import matplotlib.pyplot as plt
 import streamlit as st
 
-from src.data_loader import calculate_returns, get_stock_data, parse_tickers
-from src.monte_carlo import calculate_cvar, calculate_var, simulate_portfolio
-from src.portfolio import (
-    calculate_covariance_matrix,
-    calculate_mean_returns,
-    generate_random_portfolios,
-    maximize_sharpe_ratio,
-    portfolio_return,
-    portfolio_volatility,
-)
+from portopt import data, optimize, risk
 
 st.title("📈 Portfolio Optimization & Risk Analysis")
 st.caption("For education only. Not investment advice. Past performance does not predict results.")
@@ -33,18 +24,18 @@ if start_date >= end_date:
 def load_prices(tickers, start, end):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", UserWarning)
-        prices = get_stock_data(list(tickers), start, end)
+        prices = data.get_prices(list(tickers), start, end)
     return prices, [str(w.message) for w in caught if w.category is UserWarning]
 
 
 if st.button("Run analysis"):
     try:
-        tickers = parse_tickers(tickers_input)
+        tickers = data.parse_tickers(tickers_input)
         prices, notes = load_prices(tuple(tickers), str(start_date), str(end_date))
-        returns = calculate_returns(prices)
-        mean_returns = calculate_mean_returns(returns)
-        cov_matrix = calculate_covariance_matrix(returns)
-        weights = maximize_sharpe_ratio(mean_returns, cov_matrix, risk_free_rate)
+        returns = data.calculate_returns(prices)
+        mu = optimize.mean_returns(returns)
+        cov = optimize.covariance_matrix(returns)
+        weights = optimize.max_sharpe(mu, cov, risk_free_rate)
     except (ValueError, RuntimeError) as error:
         st.error(str(error))
         st.stop()
@@ -52,8 +43,8 @@ if st.button("Run analysis"):
     for note in notes:
         st.warning(note)
 
-    opt_return = portfolio_return(weights, mean_returns)
-    opt_vol = portfolio_volatility(weights, cov_matrix)
+    opt_return = optimize.portfolio_return(weights, mu)
+    opt_vol = optimize.portfolio_volatility(weights, cov)
 
     st.subheader("Optimal allocation (maximum Sharpe)")
     st.dataframe(weights.rename("Weight").map("{:.2%}".format))
@@ -62,7 +53,7 @@ if st.button("Run analysis"):
     col2.metric("Volatility", f"{opt_vol:.2%}")
     col3.metric("Sharpe ratio", f"{(opt_return - risk_free_rate) / opt_vol:.2f}")
 
-    results, _ = generate_random_portfolios(5000, mean_returns, cov_matrix, risk_free_rate)
+    results, _ = optimize.random_portfolios(5000, mu, cov, risk_free_rate)
     fig1, ax1 = plt.subplots()
     points = ax1.scatter(results[1], results[0], c=results[2], cmap="viridis", s=8)
     ax1.scatter(opt_vol, opt_return, color="red", marker="*", s=200, label="Max Sharpe")
@@ -74,9 +65,9 @@ if st.button("Run analysis"):
     st.pyplot(fig1)
     plt.close(fig1)
 
-    simulations = simulate_portfolio(initial_investment, opt_return, opt_vol)
-    var = calculate_var(simulations)
-    cvar = calculate_cvar(simulations)
+    simulations = risk.simulate_gbm(initial_investment, opt_return, opt_vol)
+    var = risk.value_at_risk(simulations)
+    cvar = risk.conditional_value_at_risk(simulations)
 
     st.subheader("Monte Carlo risk analysis (1 year)")
     fig2, ax2 = plt.subplots()

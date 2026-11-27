@@ -1,6 +1,1 @@
-matplotlib
-numpy
-pandas
-scipy
-streamlit
-yfinance
+.

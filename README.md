@@ -33,27 +33,35 @@ The system:
 
 ## How to Run
 
-Requires Python 3.11 or newer.
+Requires Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```
 git clone https://github.com/Sai181006/portfolio_optimization.git
 cd portfolio_optimization
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+uv sync
 ```
 
 Command line:
 
 ```
-python main.py
+uv run portopt run --tickers AAPL,GOOG,MSFT
 ```
 
 Web app:
 
 ```
-streamlit run app.py
+uv run streamlit run app.py
 ```
+
+## Development
+
+```
+uv run pytest
+uv run ruff check .
+uv run mypy
+```
+
+Tests use synthetic prices and run offline.
 
 ## Sample Output
 
