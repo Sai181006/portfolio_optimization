@@ -63,9 +63,9 @@ The `risk` command goes beyond a single GBM path:
 uv run portopt risk --tickers SPY,TLT,GLD --strategy "Risk parity"
 ```
 
-For an equal weight ETF portfolio, GARCH came closest to the expected 5% breach rate with the
-least clustering, but no model passed both tests: losses still bunch together more than the
-forecasts allow. Details are in [docs/RESULTS.md](docs/RESULTS.md#risk-models).
+For an equal weight ETF portfolio, GARCH breached on 5.2% of days (5% expected) and clustered
+the least, but no model passed both tests: losses still bunch together more than the forecasts
+allow. Details are in [docs/RESULTS.md](docs/RESULTS.md#risk-models).
 
 ## Extras
 
