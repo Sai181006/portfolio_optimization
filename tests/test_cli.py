@@ -51,3 +51,13 @@ def test_backtest_extras_work_offline(csv_file, monkeypatch):
     assert "ML ridge" in result.output
     assert "Factor data unavailable" in result.output
     assert "Summary (rules)" in result.output
+
+
+def test_run_accepts_views(csv_file):
+    args = ["run", "--tickers", "ZED,ABC", "--csv", str(csv_file), "--risk-free", "0.02"]
+    result = runner.invoke(
+        app, [*args, "--returns", "black_litterman", "--view", "ZED=0.9", "--view", "ABC=0.0"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "100.00%" in result.output
+    assert runner.invoke(app, [*args, "--view", "ZED=0.9"]).exit_code != 0

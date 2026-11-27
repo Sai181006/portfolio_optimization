@@ -98,9 +98,15 @@ Optimizers amplify estimation errors, so every input has a more robust alternati
 
 | Input | Options |
 |---|---|
-| Expected returns | historical mean, Bayes-Stein shrinkage (default), equilibrium; Black-Litterman with views from Python (`estimators.black_litterman_returns`) |
+| Expected returns | historical mean, Bayes-Stein shrinkage (default), equilibrium; Black-Litterman with your own views |
 | Covariance | sample, Ledoit-Wolf shrinkage (default), OAS shrinkage |
 | Risk-free rate | latest 3-month US Treasury bill from FRED, or your own value |
+
+Black-Litterman views are yearly returns written as decimals:
+
+```
+uv run portopt run --returns black_litterman --view AAPL=0.12 --view MSFT=0.08
+```
 
 Rolling three year windows, rebalanced quarterly, show how much the optimal weights move:
 

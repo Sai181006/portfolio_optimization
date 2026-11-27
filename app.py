@@ -185,6 +185,11 @@ with st.sidebar:
     strategy = st.selectbox("Strategy", [CUSTOM, *STRATEGIES])
     return_method = st.selectbox("Expected returns", estimators.RETURNS, index=1)
     cov_method = st.selectbox("Covariance", list(estimators.COVARIANCE), index=1)
+    view_text = st.text_input(
+        "Views (black_litterman only)",
+        placeholder="AAPL=0.12, TLT=0.03",
+        help="Your expected yearly return for chosen assets, as decimals.",
+    )
     max_weight = st.slider("Maximum weight (custom settings)", 0.1, 1.0, 1.0, 0.05)
     run = st.button("Run analysis", type="primary")
 
@@ -206,6 +211,7 @@ if run:
         "return_method": return_method,
         "cov_method": cov_method,
         "max_weight": max_weight,
+        "views": view_text if return_method == "black_litterman" else "",
     }
 
 settings = st.session_state.get("settings")
@@ -218,8 +224,9 @@ try:
         *(settings[key] for key in ("source", "tickers", "start", "end", "upload"))
     )
     returns = data.calculate_returns(prices)
+    views = estimators.parse_views(settings["views"].split(","))
     mu, cov = estimators.estimate(
-        returns, settings["return_method"], settings["cov_method"], settings["rate"]
+        returns, settings["return_method"], settings["cov_method"], settings["rate"], views
     )
     custom = settings["strategy"] == CUSTOM
     limit = settings["max_weight"] if custom else 1.0

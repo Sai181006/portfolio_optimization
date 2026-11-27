@@ -43,3 +43,24 @@ def test_estimate_rejects_unknown_names(returns):
         estimators.estimate(returns, "magic")
     with pytest.raises(ValueError):
         estimators.estimate(returns, cov_method="magic")
+
+
+def test_parse_views():
+    assert estimators.parse_views([" aapl = 0.12", "", "TLT=-0.01"]) == {
+        "AAPL": 0.12,
+        "TLT": -0.01,
+    }
+
+
+@pytest.mark.parametrize("bad", ["AAPL", "AAPL=high", "=0.1", "AAPL=nan"])
+def test_parse_views_rejects_bad_text(bad):
+    with pytest.raises(ValueError, match="TICKER"):
+        estimators.parse_views([bad])
+
+
+def test_views_change_black_litterman_estimate(returns):
+    plain, _ = estimators.estimate(returns, "black_litterman")
+    tilted, _ = estimators.estimate(returns, "black_litterman", views={"ABC": 0.5})
+    assert tilted["ABC"] > plain["ABC"]
+    with pytest.raises(ValueError, match="black_litterman"):
+        estimators.estimate(returns, "historical", views={"ABC": 0.5})

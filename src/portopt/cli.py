@@ -76,12 +76,17 @@ def run(
         "ledoit_wolf"
     ),
     max_weight: MaxWeight = 1.0,
+    view: Annotated[
+        list[str] | None,
+        typer.Option(help="Black-Litterman view such as AAPL=0.12. Repeatable."),
+    ] = None,
 ) -> None:
     """Find the maximum Sharpe portfolio and its one year risk."""
     returns = data.calculate_returns(load(tickers, start, end, csv))
     rate = resolve_rate(risk_free)
     try:
-        mu, cov = estimators.estimate(returns, returns_method, covariance, rate)
+        views = estimators.parse_views(view or [])
+        mu, cov = estimators.estimate(returns, returns_method, covariance, rate, views)
         weights = optimize.max_sharpe(mu, cov, rate, max_weight=max_weight)
     except (ValueError, RuntimeError) as error:
         raise typer.BadParameter(str(error)) from error

@@ -4,7 +4,7 @@ Sample estimates are noisy and optimizers amplify that noise, so each input has 
 shrunk alternative. All outputs are annualized.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -98,7 +98,24 @@ COVARIANCE = {
     "ledoit_wolf": ledoit_wolf_covariance,
     "oas": oas_covariance,
 }
-RETURNS = ("historical", "bayes_stein", "equilibrium")
+RETURNS = ("historical", "bayes_stein", "equilibrium", "black_litterman")
+
+
+def parse_views(items: Iterable[str]) -> dict[str, float]:
+    """Read views such as "AAPL=0.12" (expected annual return of 12%)."""
+    views = {}
+    for item in items:
+        if not item.strip():
+            continue
+        name, separator, value = item.partition("=")
+        try:
+            number = float(value)
+        except ValueError:
+            number = np.nan
+        if not separator or not name.strip() or not np.isfinite(number):
+            raise ValueError(f"Write each view as TICKER=0.12, not '{item.strip()}'.")
+        views[name.strip().upper()] = number
+    return views
 
 
 def estimate(
@@ -106,10 +123,13 @@ def estimate(
     return_method: str = "bayes_stein",
     cov_method: str = "ledoit_wolf",
     risk_free_rate: float = 0.0,
+    views: Mapping[str, float] | None = None,
 ) -> tuple[pd.Series, pd.DataFrame]:
     """Expected returns and covariance using the named methods."""
     if cov_method not in COVARIANCE:
         raise ValueError(f"Covariance method must be one of: {', '.join(COVARIANCE)}")
+    if views and return_method != "black_litterman":
+        raise ValueError("Views need the black_litterman return method.")
     cov = COVARIANCE[cov_method](returns)
     if return_method == "historical":
         mu = historical_returns(returns)
@@ -117,6 +137,8 @@ def estimate(
         mu = bayes_stein_returns(returns)
     elif return_method == "equilibrium":
         mu = equilibrium_returns(cov, risk_free_rate=risk_free_rate)
+    elif return_method == "black_litterman":
+        mu = black_litterman_returns(cov, views or {}, risk_free_rate=risk_free_rate)
     else:
         raise ValueError(f"Return method must be one of: {', '.join(RETURNS)}")
     return mu, cov
