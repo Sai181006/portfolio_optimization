@@ -8,7 +8,8 @@ from typing import Annotated
 import pandas as pd
 import typer
 
-from portopt import data, estimators, optimize, rates, report, risk
+from portopt import data, estimators, optimize, rates, report, risk, scenarios, var_backtest
+from portopt.strategies import STRATEGIES
 
 app = typer.Typer(add_completion=False, help="Portfolio optimization and risk analysis.")
 
@@ -116,4 +117,38 @@ def backtest_command(
     if output:
         report.save(study, output)
         typer.echo(f"Saved results to {output}")
+    typer.echo(DISCLAIMER)
+
+
+@app.command(name="risk")
+def risk_command(
+    tickers: Tickers = "SPY,EFA,EEM,TLT,IEF,GLD,VNQ,DBC",
+    start: Start = "2010-01-01",
+    end: End = TODAY,
+    csv: Csv = None,
+    strategy: Annotated[str, typer.Option(help=", ".join(STRATEGIES))] = "Equal weight",
+    investment: Annotated[float, typer.Option(min=1.0)] = 100_000,
+    risk_free: RiskFree = None,
+) -> None:
+    """Compare risk models, check their accuracy and replay past crises."""
+    if strategy not in STRATEGIES:
+        raise typer.BadParameter(f"Strategy must be one of: {', '.join(STRATEGIES)}")
+    returns = data.calculate_returns(load(tickers, start, end, csv))
+    rate = resolve_rate(risk_free)
+    try:
+        weights = STRATEGIES[strategy](returns, rate)
+        outlook = report.risk_table(returns, weights, investment)
+        series = scenarios.portfolio_series(returns, weights)
+        accuracy = var_backtest.evaluate(series)
+    except (ValueError, RuntimeError) as error:
+        raise typer.BadParameter(str(error)) from error
+
+    typer.echo(f"\nOne year outlook for {investment:,.0f} ({strategy})")
+    typer.echo(outlook.to_string(float_format="{:,.0f}".format))
+    typer.echo("\nOne day 95% VaR accuracy")
+    typer.echo(report.format_table(accuracy).to_string())
+    stress = scenarios.stress_test(returns, weights)
+    if not stress.empty:
+        typer.echo("\nStress periods")
+        typer.echo(stress.map("{:.1%}".format).to_string())
     typer.echo(DISCLAIMER)

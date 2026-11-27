@@ -24,3 +24,16 @@ def test_backtest_works_offline(csv_file, tmp_path):
     assert "equal weight" in result.output
     assert (tmp_path / "out" / "verdict.csv").exists()
     assert (tmp_path / "out" / "growth.png").exists()
+
+
+def test_risk_works_offline(csv_file):
+    args = ["risk", "--tickers", "ZED,ABC", "--csv", str(csv_file), "--risk-free", "0.02"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "student_t" in result.output
+    assert "COVID crash" in result.output
+
+
+def test_risk_rejects_unknown_strategy(csv_file):
+    result = runner.invoke(app, ["risk", "--csv", str(csv_file), "--strategy", "magic"])
+    assert result.exit_code != 0

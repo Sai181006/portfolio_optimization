@@ -106,3 +106,35 @@ Assets: AAPL, MSFT, GOOG, JNJ, XOM, JPM, PG, WMT. Test period starts 2012-01-04.
 
 These companies were picked knowing they survived and grew, so their
 returns are flattered by hindsight.
+
+## Risk Models
+
+Equal weight portfolio of the multi-asset etfs, starting value 100,000.
+
+### One year outlook
+
+| Method | Median value | 95% VaR | 95% CVaR | 99% VaR | 99% CVaR |
+|---|---|---|---|---|---|
+| normal | 107,146 | 9,727 | 13,304 | 15,683 | 18,638 |
+| student_t | 107,161 | 9,675 | 13,244 | 16,064 | 18,666 |
+| bootstrap | 107,308 | 9,319 | 14,005 | 17,079 | 20,941 |
+| garch | 106,067 | 11,674 | 18,203 | 22,297 | 28,575 |
+
+### Accuracy of one day 95% VaR
+
+A model passes when both the number of breaches (Kupiec test) and their spacing
+(Christoffersen test) are consistent with the forecast.
+
+| Model | Breaches | Expected | Breach rate | Coverage p | Independence p | Result |
+|---|---|---|---|---|---|---|
+| historical | 183 | 186 | 4.9% | 0.798 | 0.000 | Fail |
+| normal | 160 | 186 | 4.3% | 0.042 | 0.000 | Fail |
+| student_t | 242 | 186 | 6.5% | 0.000 | 0.000 | Fail |
+| garch | 194 | 186 | 5.2% | 0.570 | 0.033 | Fail |
+
+### Stress periods
+
+| Period | Return | Max drawdown | Worst day |
+|---|---|---|---|
+| COVID crash 2020 | -19.5% | -20.4% | -6.2% |
+| Rate rises 2022 | -18.9% | -19.2% | -3.0% |

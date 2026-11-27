@@ -51,6 +51,22 @@ testing several strategies, a rerun at higher trading costs and a deflated Sharp
 uv run portopt backtest --tickers SPY,TLT,GLD,VNQ --output results
 ```
 
+## Risk Analysis
+
+The `risk` command goes beyond a single GBM path:
+
+- Simulates one year with multivariate normal, Student-t, block bootstrap and GARCH(1,1) models
+- Checks one day VaR forecasts against real losses with the Kupiec and Christoffersen tests
+- Replays the 2020 crash and the 2022 rate rises
+
+```
+uv run portopt risk --tickers SPY,TLT,GLD --strategy "Risk parity"
+```
+
+For an equal weight ETF portfolio, GARCH came closest to the expected 5% breach rate with the
+least clustering, but no model passed both tests: losses still bunch together more than the
+forecasts allow. Details are in [docs/RESULTS.md](docs/RESULTS.md#risk-models).
+
 ## Estimating the Inputs
 
 Optimizers amplify estimation errors, so every input has a more robust alternative.
@@ -67,11 +83,11 @@ Rolling three year windows, rebalanced quarterly, show how much the optimal weig
 
 ## Assumptions and Limitations
 
-- Log returns are normally distributed; drift and volatility are constant
+- The `run` command assumes log-normal returns with constant drift and volatility
 - The `run` command is in-sample; use `backtest` for out-of-sample evidence
 - Backtests use today's ticker lists, so stock picks carry survivorship bias
 - No taxes, market impact or short selling; trading cost is a flat rate
-- GBM does not model jumps or volatility clustering
+- Simulations assume the past is informative; none can foresee a new kind of crisis
 - Price data comes from Yahoo Finance through yfinance, for personal use only
 
 ## How to Run

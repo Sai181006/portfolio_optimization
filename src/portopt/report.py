@@ -8,12 +8,20 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
-from portopt import backtest, metrics, rates, verdict
+from portopt import backtest, metrics, rates, risk, scenarios, verdict
 from portopt.strategies import Strategy
 
-PERCENT = ("CAGR", "Volatility", "Max drawdown", "Daily CVaR 95%", "Turnover", "Deflated Sharpe")
-TEXT = ("Verdict", "Years ahead")
-P_VALUES = ("p", "Adjusted p")
+PERCENT = (
+    "Breach rate",
+    "CAGR",
+    "Volatility",
+    "Max drawdown",
+    "Daily CVaR 95%",
+    "Turnover",
+    "Deflated Sharpe",
+)
+TEXT = ("Verdict", "Years ahead", "Breaches", "Expected", "Result")
+P_VALUES = ("p", "Adjusted p", "Coverage p", "Independence p")
 
 
 @dataclass
@@ -61,6 +69,21 @@ def add_benchmarks(
         result = backtest.benchmark(benchmark_returns, weights, index, rates=risk_free)
         rows[name] = metrics.summary(result.returns, risk_free)
     return pd.concat([study.metrics, pd.DataFrame.from_dict(rows, orient="index")])
+
+
+def risk_table(returns: pd.DataFrame, weights: pd.Series, investment: float) -> pd.DataFrame:
+    """One year VaR and CVaR under every simulation method."""
+    rows = {}
+    for method in scenarios.METHODS:
+        values = scenarios.simulate_values(returns, weights, investment, method=method)
+        rows[method] = {
+            "Median value": float(pd.Series(values[-1]).median()),
+            "95% VaR": risk.value_at_risk(values),
+            "95% CVaR": risk.conditional_value_at_risk(values),
+            "99% VaR": risk.value_at_risk(values, 0.99),
+            "99% CVaR": risk.conditional_value_at_risk(values, 0.99),
+        }
+    return pd.DataFrame.from_dict(rows, orient="index")
 
 
 def format_table(table: pd.DataFrame) -> pd.DataFrame:
