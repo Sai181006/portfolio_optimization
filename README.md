@@ -1,129 +1,62 @@
 # Portfolio Optimization & Monte Carlo Risk Analysis
 
+> For education only. This is not investment advice. Past performance does not predict future results.
+
 ## Overview
 
-This project implements Modern Portfolio Theory (Markowitz Optimization) combined with Monte Carlo simulation to analyze portfolio risk and return characteristics.
+This project implements Modern Portfolio Theory (Markowitz optimization) combined with Monte Carlo simulation to analyze portfolio risk and return.
 
 The system:
 
-- Computes optimal asset allocation using Sharpe ratio maximization
-- Generates the Efficient Frontier
-- Simulates future portfolio value using Geometric Brownian Motion (GBM)
+- Computes the asset allocation with the highest Sharpe ratio
+- Plots random portfolios to show the risk and return trade-off
+- Simulates future portfolio value with Geometric Brownian Motion (GBM)
 - Computes Value at Risk (VaR) and Conditional Value at Risk (CVaR)
-- Visualizes risk distribution
-
----
 
 ## Mathematical Framework
 
-### 1. Portfolio Expected Return
+- Expected return: R_p = wᵀμ
+- Volatility: σ_p = √(wᵀΣw)
+- Sharpe ratio: (R_p - R_f) / σ_p, with a configurable risk-free rate R_f
+- Optimization: maximize Sharpe with weights summing to 1 and 0 ≤ weight ≤ 1
+- GBM: S(t+1) = S(t) · exp((μ - 0.5σ²)Δt + σ√Δt Z), with Z ~ N(0,1)
+- VaR (95%): loss from the initial investment to the 5th percentile of final values
+- CVaR (95%): average loss across the worst 5% of outcomes
 
-R_p = wᵀμ
+## Assumptions and Limitations
 
-Where:
-- w = asset weights
-- μ = mean annual returns vector
-
----
-
-### 2. Portfolio Volatility
-
-σ_p = √(wᵀΣw)
-
-Where:
-- Σ = covariance matrix
-
----
-
-### 3. Sharpe Ratio
-
-Sharpe = (R_p - R_f) / σ_p
-
-We solve a constrained optimization problem to maximize the Sharpe ratio under:
-
-- Sum of weights = 1
-- 0 ≤ weight ≤ 1 (long-only)
-
----
-
-### 4. Monte Carlo Simulation (GBM)
-
-Future portfolio values are simulated using:
-
-S(t+1) = S(t) * exp((μ - 0.5σ²)Δt + σ√Δt Z)
-
-Where:
-- Z ~ N(0,1)
-- μ = expected return
-- σ = volatility
-
----
-
-### 5. Risk Metrics
-
-Value at Risk (VaR):
-
-The 5th percentile of final simulated portfolio values.
-
-Conditional Value at Risk (CVaR):
-
-The mean of the worst 5% outcomes.
-
----
-## Key Takeaways
-
-- Diversification reduces portfolio risk.
-- Sharpe optimization shifts allocation toward assets with higher risk-adjusted returns.
-- Monte Carlo simulation highlights downside risk beyond average return.
-- VaR underestimates extreme tail risk
-- CVaR provides deeper insight.
-
----
-## Features
-
-- Markowitz portfolio optimization
-- Efficient Frontier visualization
-- Monte Carlo simulation (5,000 paths)
-- 95% VaR calculation
-- 95% CVaR calculation
-- Modular architecture (data, portfolio, simulation separated)
-
----
-
-## Assumptions
-
-- Returns are normally distributed
-- Volatility and drift are constant over time
-- No transaction costs
-- No market impact
-- No short selling (long-only portfolio)
-- 252 trading days per year
-
----
-
-## Limitations
-
-- GBM does not model market jumps
-- Volatility clustering is not modeled
-- Historical mean return is assumed to persist
-- Correlation structure assumed constant
-- VaR does not capture extreme tail risk fully
-
----
+- Log returns are normally distributed; drift and volatility are constant
+- Results are in-sample: weights are fitted and measured on the same data
+- No transaction costs, market impact or short selling
+- GBM does not model jumps or volatility clustering
+- Price data comes from Yahoo Finance through yfinance, for personal use only
 
 ## How to Run
 
-1. Clone the repository
-2. Create virtual environment:
+Requires Python 3.11 or newer.
 
-    python -m venv .venv
-    .venv\Scripts\activate
+```
+git clone https://github.com/Sai181006/portfolio_optimization.git
+cd portfolio_optimization
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
 
-3. Install dependencies:
+Command line:
 
-    pip install -r requirements.txt
+```
+python main.py
+```
 
-4. Run:
+Web app:
 
-    python main.py
+```
+streamlit run app.py
+```
 
+## Sample Output
+
+![Random portfolios](docs/images/random_portfolios.png)
+![Monte Carlo paths](docs/images/paths.png)
+![Value distribution](docs/images/distribution.png)

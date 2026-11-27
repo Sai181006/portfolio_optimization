@@ -1,90 +1,70 @@
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
+
+TRADING_DAYS = 252
+
+
 def calculate_mean_returns(returns):
-    """
-    Calculates annualized mean returns.
-    """
-    return returns.mean() * 252
+    """Annualized mean returns."""
+    return returns.mean() * TRADING_DAYS
+
 
 def calculate_covariance_matrix(returns):
-    """
-    Calculates annualized covariance matrix.
-    """
-    return returns.cov() * 252
+    """Annualized covariance matrix."""
+    return returns.cov() * TRADING_DAYS
+
 
 def portfolio_return(weights, mean_returns):
-    """
-    Calculates portfolio expected return.
-    """
-    return np.dot(weights, mean_returns)
+    """Expected portfolio return."""
+    return float(np.dot(weights, mean_returns))
+
 
 def portfolio_volatility(weights, covariance_matrix):
-    """
-    Calculates portfolio volatility (standard deviation).
-    """
-    return np.sqrt(np.dot(weights.T, np.dot(covariance_matrix, weights)))
+    """Portfolio standard deviation."""
+    weights = np.asarray(weights)
+    return float(np.sqrt(weights @ np.asarray(covariance_matrix) @ weights))
 
 
-def sharpe_ratio(weights, mean_returns, covariance_matrix, risk_free_rate=0):
-    """
-    Calculates negative Sharpe ratio (for minimization).
-    """
-    port_return = portfolio_return(weights, mean_returns)
-    port_vol = portfolio_volatility(weights, covariance_matrix)
+def sharpe_ratio(weights, mean_returns, covariance_matrix, risk_free_rate=0.0):
+    """Excess return per unit of volatility."""
+    excess = portfolio_return(weights, mean_returns) - risk_free_rate
+    return excess / portfolio_volatility(weights, covariance_matrix)
 
-    return -(port_return - risk_free_rate) / port_vol
 
-def maximize_sharpe_ratio(mean_returns, covariance_matrix, risk_free_rate=0):
-    """
-    Finds optimal weights that maximize Sharpe ratio.
-    """
+def maximize_sharpe_ratio(mean_returns, covariance_matrix, risk_free_rate=0.0):
+    """Long-only weights with the highest Sharpe ratio, labelled by ticker."""
     num_assets = len(mean_returns)
-
-    # Initial guess: equal weights
-    init_guess = np.ones(num_assets) / num_assets
-
-    # Constraint: weights must sum to 1
-    constraints = ({
-        'type': 'eq',
-        'fun': lambda x: np.sum(x) - 1
-    })
-
-    # Bounds: weights between 0 and 1 (no short selling)
-    bounds = tuple((0, 1) for _ in range(num_assets))
 
     result = minimize(
-        sharpe_ratio,
-        init_guess,
-        args=(mean_returns, covariance_matrix, risk_free_rate),
-        method='SLSQP',
-        bounds=bounds,
-        constraints=constraints
+        lambda w: -sharpe_ratio(w, mean_returns, covariance_matrix, risk_free_rate),
+        np.full(num_assets, 1 / num_assets),
+        method="SLSQP",
+        bounds=[(0, 1)] * num_assets,
+        constraints={"type": "eq", "fun": lambda w: np.sum(w) - 1},
+        options={"ftol": 1e-10, "maxiter": 500},
     )
+    if not result.success:
+        raise RuntimeError(f"Optimization failed: {result.message}")
 
-    return result.x
+    weights = np.clip(result.x, 0, 1)
+    return pd.Series(weights / weights.sum(), index=mean_returns.index)
 
-def generate_random_portfolios(num_portfolios, mean_returns, covariance_matrix):
+
+def generate_random_portfolios(
+    num_portfolios, mean_returns, covariance_matrix, risk_free_rate=0.0, seed=42
+):
     """
-    Generates random portfolios and returns their returns, volatilities, and weights.
+    Random long-only portfolios.
+
+    Returns an array with rows (return, volatility, Sharpe) and the weight matrix.
     """
-    results = np.zeros((3, num_portfolios))
-    weights_record = []
+    rng = np.random.default_rng(seed)
+    weights = rng.random((num_portfolios, len(mean_returns)))
+    weights /= weights.sum(axis=1, keepdims=True)
 
-    num_assets = len(mean_returns)
+    returns = weights @ np.asarray(mean_returns)
+    vols = np.sqrt(np.einsum("ij,jk,ik->i", weights, np.asarray(covariance_matrix), weights))
+    sharpes = (returns - risk_free_rate) / vols
 
-    for i in range(num_portfolios):
-        weights = np.random.random(num_assets)
-        weights /= np.sum(weights)  # normalize to sum to 1
-
-        weights_record.append(weights)
-
-        port_return = portfolio_return(weights, mean_returns)
-        port_vol = portfolio_volatility(weights, covariance_matrix)
-        sharpe = port_return / port_vol
-
-        results[0, i] = port_return
-        results[1, i] = port_vol
-        results[2, i] = sharpe
-
-    return results, weights_record 
+    return np.vstack([returns, vols, sharpes]), weights
