@@ -1,0 +1,69 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from portopt.api import app
+
+client = TestClient(app)
+
+
+@pytest.fixture
+def body(prices):
+    return {
+        "prices": {
+            "dates": [d.date().isoformat() for d in prices.index],
+            "assets": {name: prices[name].tolist() for name in prices.columns},
+        },
+        "risk_free_rate": 0.02,
+    }
+
+
+def test_health():
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_optimize(body):
+    reply = client.post("/optimize", json={**body, "max_weight": 0.4}).json()
+    assert sum(reply["weights"].values()) == pytest.approx(1)
+    assert max(reply["weights"].values()) <= 0.4 + 1e-9
+    assert "Not investment advice" in reply["note"]
+
+
+def test_backtest(body):
+    request = {**body, "strategies": ["Minimum variance"], "window": 500}
+    reply = client.post("/backtest", json=request)
+    assert reply.status_code == 200, reply.text
+    result = reply.json()
+    assert set(result["verdict"]) == {"Equal weight", "Minimum variance"}
+    assert result["verdict"]["Equal weight"]["p"] is None
+    assert "equal weight" in result["conclusion"]
+
+
+def test_downloads_by_ticker(prices, monkeypatch):
+    monkeypatch.setattr("portopt.data.get_prices", lambda names, start, end: prices[names])
+    reply = client.post("/optimize", json={"tickers": ["abc", "zed"]})
+    assert set(reply.json()["weights"]) == {"ABC", "ZED"}
+
+
+@pytest.mark.parametrize(
+    "path,change,message",
+    [
+        ("/optimize", {"views": {"ABC": 0.1}}, "black_litterman"),
+        ("/backtest", {"strategies": ["magic"]}, "Unknown"),
+        ("/backtest", {"strategies": ["Equal weight"]}, "at least one"),
+        ("/backtest", {"window": 2000}, "needs more"),
+    ],
+)
+def test_clear_errors(body, path, change, message):
+    reply = client.post(path, json={**body, **change})
+    assert reply.status_code == 422
+    assert message in reply.json()["detail"]
+
+
+def test_rejects_uneven_prices(body):
+    body["prices"]["assets"]["ABC"] = body["prices"]["assets"]["ABC"][:-1]
+    assert "one price per date" in client.post("/optimize", json=body).json()["detail"]
+
+
+def test_rejects_limits_outside_range(body):
+    assert client.post("/optimize", json={**body, "max_weight": 2}).status_code == 422
+    assert client.post("/optimize", json={}).status_code == 422

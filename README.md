@@ -150,6 +150,28 @@ uv run streamlit run app.py
 The app has tabs for allocation, the efficient frontier, backtesting and risk. It reads
 Yahoo Finance, your own price CSV, or built-in synthetic sample data.
 
+## Web API
+
+```
+uv run uvicorn portopt.api:app
+```
+
+| Endpoint | Returns |
+|---|---|
+| `POST /optimize` | maximum Sharpe weights, expected return and volatility |
+| `POST /backtest` | metrics, verdict and conclusion |
+| `GET /health` | service status |
+
+Send either `tickers` or your own `prices`. Interactive documentation is at
+`http://127.0.0.1:8000/docs`.
+
+```json
+{"tickers": ["SPY", "TLT", "GLD"], "start": "2018-01-01", "max_weight": 0.6}
+```
+
+The API has no authentication or rate limiting, so keep it on your own machine or put it
+behind a gateway that adds both.
+
 ## Deployment
 
 Docker:

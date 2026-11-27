@@ -11,6 +11,7 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "arch",
+    "fastapi",
     "matplotlib",
     "numpy",
     "pandas",
@@ -22,6 +23,7 @@ dependencies = [
     "skfolio",
     "streamlit",
     "typer",
+    "uvicorn",
     "yfinance",
 ]
 
@@ -29,7 +31,7 @@ dependencies = [
 portopt = "portopt.cli:app"
 
 [dependency-groups]
-dev = ["mypy", "pytest", "pytest-cov", "ruff"]
+dev = ["httpx2", "mypy", "pytest", "pytest-cov", "ruff"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/portopt"]
