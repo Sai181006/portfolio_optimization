@@ -98,7 +98,7 @@ Optimizers amplify estimation errors, so every input has a more robust alternati
 
 | Input | Options |
 |---|---|
-| Expected returns | historical mean, Bayes-Stein shrinkage (default), equilibrium, Black-Litterman with views |
+| Expected returns | historical mean, Bayes-Stein shrinkage (default), equilibrium; Black-Litterman with views from Python (`estimators.black_litterman_returns`) |
 | Covariance | sample, Ledoit-Wolf shrinkage (default), OAS shrinkage |
 | Risk-free rate | latest 3-month US Treasury bill from FRED, or your own value |
 
