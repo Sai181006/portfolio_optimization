@@ -7,7 +7,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from portopt import data, optimize, risk
+from portopt import data, estimators, optimize, risk, stability
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "images"
 
@@ -18,11 +18,28 @@ def save(name):
     plt.close()
 
 
+def plot_stability():
+    names = ["AAPL", "GOOG", "MSFT", "JNJ", "XOM", "TLT"]
+    returns = data.calculate_returns(data.get_prices(names, "2015-01-01", "2026-01-01"))
+    methods = [
+        ("Sample estimates", "historical", "sample"),
+        ("Shrunk estimates", "bayes_stein", "ledoit_wolf"),
+    ]
+    _, axes = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
+    for axis, (label, mean, cov) in zip(axes, methods, strict=True):
+        weights = stability.rolling_weights(returns, mean, cov)
+        turnover = stability.average_turnover(weights)
+        axis.stackplot(weights.index, weights.to_numpy().T, labels=weights.columns)
+        axis.set_title(f"{label}: {turnover:.1%} average turnover per quarter")
+        print(f"{label}: turnover {turnover:.4f}")
+    axes[0].legend(loc="center left", bbox_to_anchor=(1, 0.5))
+    save("weight_stability.png")
+
+
 def main():
     prices = data.get_prices(["AAPL", "GOOG", "MSFT"], "2020-01-01", "2024-01-01")
     returns = data.calculate_returns(prices)
-    mu = optimize.mean_returns(returns)
-    cov = optimize.covariance_matrix(returns)
+    mu, cov = estimators.estimate(returns, "historical", "sample")
     weights = optimize.max_sharpe(mu, cov)
     ret = optimize.portfolio_return(weights, mu)
     vol = optimize.portfolio_volatility(weights, cov)
@@ -32,10 +49,13 @@ def main():
     plt.scatter(results[1], results[0], c=results[2], s=8)
     plt.colorbar(label="Sharpe ratio")
     plt.scatter(vol, ret, color="red", marker="*", s=200)
+    frontier = optimize.efficient_frontier(mu, cov)
+    plt.plot(frontier["volatility"], frontier["return"], color="black", label="Efficient frontier")
+    plt.legend()
     plt.xlabel("Volatility")
     plt.ylabel("Return")
-    plt.title("Random portfolios and maximum Sharpe")
-    save("random_portfolios.png")
+    plt.title("Efficient frontier and random portfolios")
+    save("efficient_frontier.png")
 
     paths = risk.simulate_gbm(100_000, ret, vol)
     plt.plot(paths[:, :200], linewidth=0.5, alpha=0.5)
@@ -52,6 +72,7 @@ def main():
     plt.title("Value after 1 year")
     plt.legend()
     save("distribution.png")
+    plot_stability()
 
 
 if __name__ == "__main__":

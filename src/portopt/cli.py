@@ -8,7 +8,7 @@ from typing import Annotated
 import pandas as pd
 import typer
 
-from portopt import data, optimize, risk
+from portopt import data, estimators, optimize, rates, risk
 
 app = typer.Typer(add_completion=False, help="Portfolio optimization and risk analysis.")
 
@@ -19,6 +19,10 @@ Tickers = Annotated[str, typer.Option(help="Comma separated tickers.")]
 Start = Annotated[str, typer.Option(help="Start date, YYYY-MM-DD.")]
 End = Annotated[str, typer.Option(help="End date, YYYY-MM-DD.")]
 Csv = Annotated[Path | None, typer.Option(help="Read prices from a CSV file instead.")]
+RiskFree = Annotated[
+    float | None, typer.Option(help="Annual rate such as 0.04. Default: latest T-bill.")
+]
+MaxWeight = Annotated[float, typer.Option(help="Largest weight allowed per asset.")]
 
 
 def load(tickers: str, start: str, end: str, csv: Path | None) -> pd.DataFrame:
@@ -29,6 +33,14 @@ def load(tickers: str, start: str, end: str, csv: Path | None) -> pd.DataFrame:
         return data.get_prices(names, start, end)
     except (ValueError, OSError) as error:
         raise typer.BadParameter(str(error)) from error
+
+
+def resolve_rate(value: float | None) -> float:
+    if value is not None:
+        return value
+    rate, source = rates.latest_rate()
+    typer.echo(f"Risk-free rate: {rate:.2%} ({source})")
+    return rate
 
 
 @app.callback()
@@ -43,21 +55,33 @@ def run(
     end: End = TODAY,
     csv: Csv = None,
     investment: Annotated[float, typer.Option(min=1.0)] = 100_000,
-    risk_free: Annotated[float, typer.Option(help="Annual rate, e.g. 0.04.")] = 0.04,
+    risk_free: RiskFree = None,
+    returns_method: Annotated[
+        str, typer.Option("--returns", help=", ".join(estimators.RETURNS))
+    ] = "bayes_stein",
+    covariance: Annotated[str, typer.Option(help=", ".join(estimators.COVARIANCE))] = (
+        "ledoit_wolf"
+    ),
+    max_weight: MaxWeight = 1.0,
 ) -> None:
     """Find the maximum Sharpe portfolio and its one year risk."""
     returns = data.calculate_returns(load(tickers, start, end, csv))
-    mu = optimize.mean_returns(returns)
-    cov = optimize.covariance_matrix(returns)
-    weights = optimize.max_sharpe(mu, cov, risk_free)
+    rate = resolve_rate(risk_free)
+    try:
+        mu, cov = estimators.estimate(returns, returns_method, covariance, rate)
+        weights = optimize.max_sharpe(mu, cov, rate, max_weight=max_weight)
+    except (ValueError, RuntimeError) as error:
+        raise typer.BadParameter(str(error)) from error
+
     ret = optimize.portfolio_return(weights, mu)
     vol = optimize.portfolio_volatility(weights, cov)
     paths = risk.simulate_gbm(investment, ret, vol)
 
     for ticker, weight in weights.items():
         typer.echo(f"{ticker:<8}{weight:>8.2%}")
-    typer.echo(f"Annual return (historical): {ret:.2%}")
-    typer.echo(f"Volatility:                 {vol:.2%}")
-    typer.echo(f"95% VaR (1 year):           {risk.value_at_risk(paths):,.2f}")
-    typer.echo(f"95% CVaR (1 year):          {risk.conditional_value_at_risk(paths):,.2f}")
+    typer.echo(f"Expected annual return: {ret:.2%}")
+    typer.echo(f"Volatility:             {vol:.2%}")
+    typer.echo(f"Sharpe ratio:           {(ret - rate) / vol:.2f}")
+    typer.echo(f"95% VaR (1 year):       {risk.value_at_risk(paths):,.2f}")
+    typer.echo(f"95% CVaR (1 year):      {risk.conditional_value_at_risk(paths):,.2f}")
     typer.echo(DISCLAIMER)
