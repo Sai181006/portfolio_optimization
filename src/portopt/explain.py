@@ -111,7 +111,7 @@ def summarize(metrics: pd.DataFrame, verdict: pd.DataFrame, conclusion: str) -> 
     except (requests.RequestException, KeyError, IndexError, ValueError, AttributeError) as error:
         logger.warning("Language model request failed: %s", error)
         return draft, "rules"
-    if not is_grounded(text, summary_facts):
+    if not text or not is_grounded(text, summary_facts):
         logger.warning("Language model answer failed the fact check.")
         return draft, "rules"
     return text, "language model (AI generated, numbers checked)"
