@@ -37,3 +37,17 @@ def test_risk_works_offline(csv_file):
 def test_risk_rejects_unknown_strategy(csv_file):
     result = runner.invoke(app, ["risk", "--csv", str(csv_file), "--strategy", "magic"])
     assert result.exit_code != 0
+
+
+def test_backtest_extras_work_offline(csv_file, monkeypatch):
+    def offline():
+        raise OSError("offline")
+
+    monkeypatch.setattr("portopt.factors.load_factors", offline)
+    monkeypatch.delenv("PORTOPT_LLM_URL", raising=False)
+    args = ["backtest", "--tickers", "ZED,ABC", "--csv", str(csv_file), "--risk-free", "0.02"]
+    result = runner.invoke(app, [*args, "--factors", "--explain", "--ml"])
+    assert result.exit_code == 0, result.output
+    assert "ML ridge" in result.output
+    assert "Factor data unavailable" in result.output
+    assert "Summary (rules)" in result.output

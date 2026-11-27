@@ -14,6 +14,8 @@ from portopt import (  # noqa: E402
     charts,
     data,
     estimators,
+    explain,
+    factors,
     optimize,
     rates,
     report,
@@ -56,6 +58,16 @@ def backtest_study(returns, rate, window, cost_bps, historical_rates):
     return report.run_study(returns, series, window=window, cost_bps=cost_bps)
 
 
+@st.cache_data(show_spinner="Writing summary...")
+def summarize(metrics, verdict, conclusion):
+    return explain.summarize(metrics, verdict, conclusion)
+
+
+@st.cache_data(ttl=86400, show_spinner="Loading factor data...")
+def load_factors():
+    return factors.load_factors()
+
+
 @st.cache_data(show_spinner="Checking VaR forecasts...")
 def var_accuracy(series):
     return var_backtest.evaluate(series)
@@ -94,6 +106,9 @@ def backtest_tab(settings, returns):
         st.error(str(error))
         return
     st.success(study.conclusion)
+    summary, source_note = summarize(study.metrics, study.verdict, study.conclusion)
+    st.write(summary)
+    st.caption(f"Summary written by: {source_note}")
     st.plotly_chart(charts.growth_chart(study.results))
     st.plotly_chart(charts.drawdown_chart(study.results))
     st.subheader("Performance")
@@ -105,6 +120,17 @@ def backtest_tab(settings, returns):
         "for testing several strategies and higher trading costs."
     )
     st.download_button("Download verdict", study.verdict.to_csv(), "verdict.csv", "text/csv")
+    if historical and st.button("Show factor exposures"):
+        try:
+            exposures = factors.attribution(study.results, load_factors())
+        except (ValueError, OSError) as error:
+            st.error(f"Factor data unavailable: {error}")
+        else:
+            st.dataframe(exposures.map("{:.2f}".format))
+            st.caption(
+                "Fama-French five factor regression. Alpha is yearly; |t| below 2 means it "
+                "could be chance. The factors describe US stocks only."
+            )
 
 
 def risk_tab(settings, returns, weights):

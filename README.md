@@ -67,6 +67,31 @@ For an equal weight ETF portfolio, GARCH came closest to the expected 5% breach 
 least clustering, but no model passed both tests: losses still bunch together more than the
 forecasts allow. Details are in [docs/RESULTS.md](docs/RESULTS.md#risk-models).
 
+## Extras
+
+All optional and off by default.
+
+```
+uv run portopt backtest --factors --explain --ml
+```
+
+- `--factors`: Fama-French five factor exposures and alpha for every strategy
+- `--ml`: adds ridge and gradient boosting return forecasts, tested without look-ahead.
+  Results are in [docs/ML_EXPERIMENT.md](docs/ML_EXPERIMENT.md)
+- `--explain`: a plain-English summary written by fixed rules
+
+To have a language model rephrase the summary, point these variables at any OpenAI-compatible
+chat completions endpoint. Only summary statistics are sent. Answers containing unknown numbers
+or advice are discarded.
+
+```
+PORTOPT_LLM_URL, PORTOPT_LLM_MODEL, PORTOPT_LLM_KEY
+```
+
+**Does machine learning help?** Not here. Across all three groups neither model beat equal
+weighting, both forecast worse than a plain historical average, and turnover was several times
+higher than for max Sharpe.
+
 ## Estimating the Inputs
 
 Optimizers amplify estimation errors, so every input has a more robust alternative.

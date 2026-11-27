@@ -8,7 +8,19 @@ from typing import Annotated
 import pandas as pd
 import typer
 
-from portopt import data, estimators, optimize, rates, report, risk, scenarios, var_backtest
+from portopt import (
+    data,
+    estimators,
+    explain,
+    factors,
+    forecast,
+    optimize,
+    rates,
+    report,
+    risk,
+    scenarios,
+    var_backtest,
+)
 from portopt.strategies import STRATEGIES
 
 app = typer.Typer(add_completion=False, help="Portfolio optimization and risk analysis.")
@@ -99,13 +111,22 @@ def backtest_command(
     cost_bps: Annotated[float, typer.Option(min=0, help="Trading cost.")] = 10.0,
     risk_free: RiskFree = None,
     output: Annotated[Path | None, typer.Option(help="Folder for CSV and plots.")] = None,
+    show_factors: Annotated[
+        bool, typer.Option("--factors", help="Add Fama-French factor exposures.")
+    ] = False,
+    summary: Annotated[bool, typer.Option("--explain", help="Add a plain summary.")] = False,
+    ml: Annotated[bool, typer.Option("--ml", help="Include ML forecast strategies.")] = False,
 ) -> None:
     """Test every strategy out of sample and judge it against equal weight."""
     returns = data.calculate_returns(load(tickers, start, end, csv))
+    chosen = dict(STRATEGIES)
+    if ml:
+        chosen |= {name: forecast.ml_strategy(model) for name, model in forecast.MODELS.items()}
+        window = max(window, 756)
     try:
         series = report.rate_series(returns.index, risk_free)
         study = report.run_study(
-            returns, series, window=window, frequency=frequency, cost_bps=cost_bps
+            returns, series, chosen, window=window, frequency=frequency, cost_bps=cost_bps
         )
     except (ValueError, OSError) as error:
         raise typer.BadParameter(str(error)) from error
@@ -114,6 +135,17 @@ def backtest_command(
     typer.echo("")
     typer.echo(report.format_table(study.verdict).to_string())
     typer.echo(f"\n{study.conclusion}")
+    if show_factors:
+        try:
+            exposures = factors.attribution(study.results, factors.load_factors())
+        except (ValueError, OSError) as error:
+            typer.echo(f"Factor data unavailable: {error}")
+        else:
+            typer.echo("\nFactor exposures")
+            typer.echo(exposures.to_string(float_format="{:.2f}".format))
+    if summary:
+        text, source = explain.summarize(study.metrics, study.verdict, study.conclusion)
+        typer.echo(f"\nSummary ({source}):\n{text}")
     if output:
         report.save(study, output)
         typer.echo(f"Saved results to {output}")
