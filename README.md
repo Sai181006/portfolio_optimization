@@ -96,6 +96,9 @@ PORTOPT_LLM_URL, PORTOPT_LLM_MODEL, PORTOPT_LLM_KEY
 weighting, both forecast worse than a plain historical average, and turnover was several times
 higher than for max Sharpe.
 
+The whole argument is walked through in
+[notebooks/research.ipynb](notebooks/research.ipynb).
+
 ## Estimating the Inputs
 
 Optimizers amplify estimation errors, so every input has a more robust alternative.
