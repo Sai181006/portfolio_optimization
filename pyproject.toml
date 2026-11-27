@@ -17,6 +17,7 @@ dependencies = [
     "requests",
     "scikit-learn",
     "scipy",
+    "skfolio",
     "streamlit",
     "typer",
     "yfinance",

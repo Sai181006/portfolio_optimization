@@ -13,6 +13,7 @@ The system:
 - Offers shrinkage estimators, Black-Litterman returns and weight limits
 - Simulates future portfolio value with Geometric Brownian Motion (GBM)
 - Computes Value at Risk (VaR) and Conditional Value at Risk (CVaR)
+- Backtests strategies walk-forward and tests whether any improvement is real
 
 ## Mathematical Framework
 
@@ -23,6 +24,32 @@ The system:
 - GBM: S(t+1) = S(t) · exp((μ - 0.5σ²)Δt + σ√Δt Z), with Z ~ N(0,1)
 - VaR (95%): loss from the initial investment to the 5th percentile of final values
 - CVaR (95%): average loss across the worst 5% of outcomes
+
+## Does Optimization Beat Equal Weighting?
+
+Seven strategies are tested out of sample from 2012 to 2026, with monthly rebalancing and
+trading costs. Sharpe ratios:
+
+| Strategy | Multi-asset ETFs | US sector ETFs | Large US stocks |
+|---|---|---|---|
+| Equal weight | 0.50 | 0.77 | **1.09** |
+| Max Sharpe (shrunk) | **0.52** | 0.62 | 0.82 |
+| Max Sharpe (sample) | 0.50 | 0.59 | 0.76 |
+| Hierarchical risk parity | 0.30 | **0.80** | 0.98 |
+| Risk parity | 0.43 | 0.78 | 1.06 |
+| Minimum variance | 0.39 | 0.68 | 0.84 |
+| Minimum CVaR | 0.30 | 0.63 | 0.78 |
+
+**No strategy beat equal weighting by a statistically convincing margin in any group.**
+Max Sharpe also traded roughly 9 to 14 times as much. Full tables, benchmarks and charts are
+in [docs/RESULTS.md](docs/RESULTS.md).
+
+The verdict combines a block bootstrap of the Sharpe difference, a Holm correction for
+testing several strategies, a rerun at higher trading costs and a deflated Sharpe ratio.
+
+```
+uv run portopt backtest --tickers SPY,TLT,GLD,VNQ --output results
+```
 
 ## Estimating the Inputs
 
@@ -41,8 +68,9 @@ Rolling three year windows, rebalanced quarterly, show how much the optimal weig
 ## Assumptions and Limitations
 
 - Log returns are normally distributed; drift and volatility are constant
-- Results are in-sample: weights are fitted and measured on the same data
-- No transaction costs, market impact or short selling
+- The `run` command is in-sample; use `backtest` for out-of-sample evidence
+- Backtests use today's ticker lists, so stock picks carry survivorship bias
+- No taxes, market impact or short selling; trading cost is a flat rate
 - GBM does not model jumps or volatility clustering
 - Price data comes from Yahoo Finance through yfinance, for personal use only
 

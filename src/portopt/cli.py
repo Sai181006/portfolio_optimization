@@ -8,7 +8,7 @@ from typing import Annotated
 import pandas as pd
 import typer
 
-from portopt import data, estimators, optimize, rates, risk
+from portopt import data, estimators, optimize, rates, report, risk
 
 app = typer.Typer(add_completion=False, help="Portfolio optimization and risk analysis.")
 
@@ -84,4 +84,36 @@ def run(
     typer.echo(f"Sharpe ratio:           {(ret - rate) / vol:.2f}")
     typer.echo(f"95% VaR (1 year):       {risk.value_at_risk(paths):,.2f}")
     typer.echo(f"95% CVaR (1 year):      {risk.conditional_value_at_risk(paths):,.2f}")
+    typer.echo(DISCLAIMER)
+
+
+@app.command(name="backtest")
+def backtest_command(
+    tickers: Tickers = "SPY,EFA,EEM,TLT,IEF,GLD,VNQ,DBC",
+    start: Start = "2010-01-01",
+    end: End = TODAY,
+    csv: Csv = None,
+    window: Annotated[int, typer.Option(min=60, help="Days used to estimate.")] = 504,
+    frequency: Annotated[str, typer.Option(help="M monthly, Q quarterly.")] = "M",
+    cost_bps: Annotated[float, typer.Option(min=0, help="Trading cost.")] = 10.0,
+    risk_free: RiskFree = None,
+    output: Annotated[Path | None, typer.Option(help="Folder for CSV and plots.")] = None,
+) -> None:
+    """Test every strategy out of sample and judge it against equal weight."""
+    returns = data.calculate_returns(load(tickers, start, end, csv))
+    try:
+        series = report.rate_series(returns.index, risk_free)
+        study = report.run_study(
+            returns, series, window=window, frequency=frequency, cost_bps=cost_bps
+        )
+    except (ValueError, OSError) as error:
+        raise typer.BadParameter(str(error)) from error
+
+    typer.echo(report.format_table(study.metrics).to_string())
+    typer.echo("")
+    typer.echo(report.format_table(study.verdict).to_string())
+    typer.echo(f"\n{study.conclusion}")
+    if output:
+        report.save(study, output)
+        typer.echo(f"Saved results to {output}")
     typer.echo(DISCLAIMER)

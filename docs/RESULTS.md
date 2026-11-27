@@ -1,0 +1,108 @@
+# Out-of-Sample Results
+
+Data from 2010-01-01 to 2026-11-01. Weights are estimated on the previous 504 trading days,
+rebalanced monthly, and charged 10 basis points per unit traded. Sharpe ratios are in
+excess of the 3-month US Treasury bill. This is not investment advice.
+
+## How to read the verdict
+
+- **Better**: higher Sharpe than equal weight, adjusted p-value below 0.05, and still
+  ahead when trading costs 50 basis points
+- **Worse**: lower Sharpe with adjusted p-value below 0.05
+- **Not proven**: the difference could plausibly be luck
+- p-values come from a 21-day block bootstrap with a Holm correction
+- Deflated Sharpe: probability of real skill after allowing for the number of
+  strategies tried
+
+## Multi-asset ETFs
+
+Assets: SPY, EFA, EEM, TLT, IEF, GLD, VNQ, DBC. Test period starts 2012-01-04.
+
+**2 of 6 strategies had a higher Sharpe ratio than equal weight. None of the improvements is statistically convincing.**
+
+| Strategy | CAGR | Volatility | Sharpe | Sortino | Max drawdown | Calmar | Daily CVaR 95% |
+|---|---|---|---|---|---|---|---|
+| Max Sharpe (shrunk) | 7.0% | 11.1% | 0.52 | 0.71 | -27.0% | 0.26 | 1.8% |
+| Max Sharpe (sample) | 7.0% | 11.3% | 0.50 | 0.68 | -26.7% | 0.26 | 1.8% |
+| Equal weight | 6.2% | 9.6% | 0.50 | 0.69 | -20.7% | 0.30 | 1.4% |
+| Risk parity | 4.7% | 7.4% | 0.43 | 0.60 | -20.3% | 0.23 | 1.1% |
+| Minimum variance | 3.7% | 5.3% | 0.39 | 0.54 | -16.5% | 0.22 | 0.8% |
+| Hierarchical risk parity | 3.5% | 6.5% | 0.30 | 0.42 | -18.5% | 0.19 | 1.0% |
+| Minimum CVaR | 3.2% | 5.4% | 0.30 | 0.41 | -17.2% | 0.19 | 0.8% |
+| SPY | 14.7% | 16.5% | 0.81 | 1.15 | -33.7% | 0.44 | 2.5% |
+| 60/40 SPY/AGG | 9.6% | 10.1% | 0.79 | 1.11 | -21.6% | 0.44 | 1.5% |
+
+| Strategy | Sharpe | Deflated Sharpe | Turnover | Sharpe difference | Low 95% | High 95% | p | Difference at high cost | Years ahead | Adjusted p | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Max Sharpe (shrunk) | 0.52 | 92.9% | 137.4% | 0.02 | -0.49 | 0.48 | 0.944 | -0.07 | 10/15 | 1.000 | Not proven |
+| Max Sharpe (sample) | 0.50 | 92.1% | 156.4% | 0.00 | -0.51 | 0.45 | 0.993 | -0.10 | 10/15 | 1.000 | Not proven |
+| Equal weight | 0.50 | 91.9% | 14.9% | - | - | - | - | - | - | - | Baseline |
+| Risk parity | 0.43 | 87.5% | 16.6% | -0.07 | -0.24 | 0.10 | 0.429 | -0.07 | 6/15 | 1.000 | Not proven |
+| Minimum variance | 0.39 | 83.6% | 18.6% | -0.11 | -0.44 | 0.20 | 0.500 | -0.13 | 8/15 | 1.000 | Not proven |
+| Hierarchical risk parity | 0.30 | 74.4% | 20.2% | -0.20 | -0.52 | 0.11 | 0.210 | -0.21 | 3/15 | 1.000 | Not proven |
+| Minimum CVaR | 0.30 | 73.8% | 30.2% | -0.20 | -0.58 | 0.14 | 0.280 | -0.24 | 7/15 | 1.000 | Not proven |
+
+![Multi-asset ETFs](images/backtest_1.png)
+
+## US sector ETFs
+
+Assets: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. Test period starts 2012-01-04.
+
+**2 of 6 strategies had a higher Sharpe ratio than equal weight. None of the improvements is statistically convincing.**
+
+| Strategy | CAGR | Volatility | Sharpe | Sortino | Max drawdown | Calmar | Daily CVaR 95% |
+|---|---|---|---|---|---|---|---|
+| Hierarchical risk parity | 13.1% | 14.5% | 0.80 | 1.14 | -33.2% | 0.39 | 2.1% |
+| Risk parity | 12.9% | 14.9% | 0.78 | 1.09 | -35.9% | 0.36 | 2.2% |
+| Equal weight | 13.4% | 15.6% | 0.77 | 1.09 | -36.7% | 0.36 | 2.3% |
+| Minimum variance | 10.5% | 13.5% | 0.68 | 0.95 | -34.6% | 0.30 | 1.9% |
+| Minimum CVaR | 9.8% | 13.6% | 0.63 | 0.89 | -32.8% | 0.30 | 1.9% |
+| Max Sharpe (shrunk) | 10.8% | 15.8% | 0.62 | 0.89 | -34.5% | 0.31 | 2.3% |
+| Max Sharpe (sample) | 11.5% | 18.5% | 0.59 | 0.83 | -34.5% | 0.33 | 2.8% |
+| SPY | 14.7% | 16.5% | 0.81 | 1.15 | -33.7% | 0.44 | 2.5% |
+| 60/40 SPY/AGG | 9.6% | 10.1% | 0.79 | 1.11 | -21.6% | 0.44 | 1.5% |
+
+| Strategy | Sharpe | Deflated Sharpe | Turnover | Sharpe difference | Low 95% | High 95% | p | Difference at high cost | Years ahead | Adjusted p | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Hierarchical risk parity | 0.80 | 99.5% | 30.1% | 0.03 | -0.08 | 0.13 | 0.541 | 0.02 | 9/15 | 1.000 | Not proven |
+| Risk parity | 0.78 | 99.3% | 15.3% | 0.00 | -0.05 | 0.05 | 0.956 | 0.00 | 9/15 | 1.000 | Not proven |
+| Equal weight | 0.77 | 99.3% | 14.3% | - | - | - | - | - | - | - | Baseline |
+| Minimum variance | 0.68 | 98.3% | 43.7% | -0.10 | -0.36 | 0.16 | 0.456 | -0.11 | 6/15 | 1.000 | Not proven |
+| Minimum CVaR | 0.63 | 97.4% | 86.5% | -0.14 | -0.44 | 0.13 | 0.310 | -0.19 | 4/15 | 1.000 | Not proven |
+| Max Sharpe (shrunk) | 0.62 | 97.2% | 202.6% | -0.15 | -0.44 | 0.10 | 0.272 | -0.25 | 5/15 | 1.000 | Not proven |
+| Max Sharpe (sample) | 0.59 | 96.3% | 224.5% | -0.19 | -0.54 | 0.11 | 0.243 | -0.28 | 6/15 | 1.000 | Not proven |
+
+![US sector ETFs](images/backtest_2.png)
+
+## Large US stocks
+
+Assets: AAPL, MSFT, GOOG, JNJ, XOM, JPM, PG, WMT. Test period starts 2012-01-04.
+
+**0 of 6 strategies had a higher Sharpe ratio than equal weight. None of the improvements is statistically convincing.**
+
+| Strategy | CAGR | Volatility | Sharpe | Sortino | Max drawdown | Calmar | Daily CVaR 95% |
+|---|---|---|---|---|---|---|---|
+| Equal weight | 18.9% | 15.4% | 1.09 | 1.58 | -28.9% | 0.65 | 2.2% |
+| Risk parity | 17.4% | 14.6% | 1.06 | 1.53 | -27.6% | 0.63 | 2.1% |
+| Hierarchical risk parity | 15.6% | 14.1% | 0.98 | 1.41 | -26.9% | 0.58 | 2.0% |
+| Minimum variance | 13.2% | 13.8% | 0.84 | 1.22 | -25.4% | 0.52 | 2.0% |
+| Max Sharpe (shrunk) | 15.3% | 17.1% | 0.82 | 1.20 | -24.1% | 0.64 | 2.4% |
+| Minimum CVaR | 12.5% | 14.2% | 0.78 | 1.15 | -21.2% | 0.59 | 2.0% |
+| Max Sharpe (sample) | 16.0% | 20.0% | 0.76 | 1.11 | -25.5% | 0.63 | 2.9% |
+| SPY | 14.7% | 16.5% | 0.81 | 1.15 | -33.7% | 0.44 | 2.5% |
+| 60/40 SPY/AGG | 9.6% | 10.1% | 0.79 | 1.11 | -21.6% | 0.44 | 1.5% |
+
+| Strategy | Sharpe | Deflated Sharpe | Turnover | Sharpe difference | Low 95% | High 95% | p | Difference at high cost | Years ahead | Adjusted p | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Equal weight | 1.09 | 100.0% | 22.9% | - | - | - | - | - | - | - | Baseline |
+| Risk parity | 1.06 | 100.0% | 23.3% | -0.03 | -0.11 | 0.04 | 0.362 | -0.04 | 9/15 | 0.362 | Not proven |
+| Hierarchical risk parity | 0.98 | 99.9% | 30.1% | -0.11 | -0.26 | 0.02 | 0.116 | -0.12 | 4/15 | 0.362 | Not proven |
+| Minimum variance | 0.84 | 99.4% | 41.2% | -0.25 | -0.53 | 0.01 | 0.075 | -0.26 | 3/15 | 0.362 | Not proven |
+| Max Sharpe (shrunk) | 0.82 | 99.3% | 183.0% | -0.27 | -0.59 | -0.00 | 0.072 | -0.34 | 4/15 | 0.362 | Not proven |
+| Minimum CVaR | 0.78 | 98.9% | 92.8% | -0.31 | -0.67 | 0.00 | 0.076 | -0.35 | 3/15 | 0.362 | Not proven |
+| Max Sharpe (sample) | 0.76 | 98.6% | 195.5% | -0.33 | -0.70 | -0.02 | 0.057 | -0.40 | 4/15 | 0.342 | Not proven |
+
+![Large US stocks](images/backtest_3.png)
+
+These companies were picked knowing they survived and grew, so their
+returns are flattered by hindsight.
