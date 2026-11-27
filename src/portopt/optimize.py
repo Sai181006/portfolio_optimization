@@ -5,6 +5,7 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
+from scipy import sparse
 from scipy.optimize import linprog, minimize
 
 
@@ -40,15 +41,23 @@ def _solve(
 ) -> pd.Series:
     n = len(index)
     check_bounds(n, min_weight, max_weight)
-    result = minimize(
-        objective,
-        np.full(n, 1 / n) if start is None else start,
-        method="SLSQP",
-        bounds=[(min_weight, max_weight)] * n,
-        constraints=[{"type": "eq", "fun": lambda w: np.sum(w) - 1}, *(extra or [])],
-        options={"ftol": 1e-12, "maxiter": 1000},
-    )
-    if not result.success:
+    equal = np.full(n, 1 / n)
+    first = equal if start is None else start
+    # The solver can stall from one starting point, so try others before giving up.
+    others = np.random.default_rng(0).dirichlet(np.ones(n), 3)
+    attempts = [(first, 1e-12), (equal, 1e-9), *((point, 1e-9) for point in others)]
+    for point, tolerance in attempts:
+        result = minimize(
+            objective,
+            point,
+            method="SLSQP",
+            bounds=[(min_weight, max_weight)] * n,
+            constraints=[{"type": "eq", "fun": lambda w: np.sum(w) - 1}, *(extra or [])],
+            options={"ftol": tolerance, "maxiter": 1000},
+        )
+        if result.success:
+            break
+    else:
         raise RuntimeError(f"Optimization failed: {result.message}")
     weights = np.clip(result.x, min_weight, max_weight)
     return pd.Series(weights / weights.sum(), index=index)
@@ -81,6 +90,29 @@ def highest_return(mu: pd.Series, min_weight: float = 0.0, max_weight: float = 1
         bounds=[(min_weight, max_weight)] * len(mu),
     )
     return pd.Series(result.x, index=mu.index)
+
+
+def min_cvar(returns: pd.DataFrame, confidence: float = 0.95) -> pd.Series:
+    """Long-only weights with the lowest historical CVaR, as an exact linear program."""
+    values = returns.to_numpy()
+    days, n = values.shape
+    # Variables: weights, the VaR level, and each day's loss beyond that level.
+    cost = np.concatenate([np.zeros(n), [1.0], np.full(days, 1 / ((1 - confidence) * days))])
+    upper = sparse.hstack([sparse.csr_matrix(-values), -np.ones((days, 1)), -sparse.identity(days)])
+    total = np.concatenate([np.ones(n), np.zeros(days + 1)])[None, :]
+    result = linprog(
+        cost,
+        A_ub=upper.tocsr(),
+        b_ub=np.zeros(days),
+        A_eq=total,
+        b_eq=[1],
+        bounds=[(0, 1)] * n + [(None, None)] + [(0, None)] * days,
+        method="highs",
+    )
+    if not result.success:
+        raise RuntimeError(f"Optimization failed: {result.message}")
+    weights = np.clip(result.x[:n], 0, None)
+    return pd.Series(weights / weights.sum(), index=returns.columns)
 
 
 def efficient_frontier(

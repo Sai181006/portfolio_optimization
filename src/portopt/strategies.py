@@ -4,6 +4,8 @@ Each strategy maps a window of past daily returns and the current risk-free rate
 long-only weights. HRP, risk parity and mean-CVaR come from skfolio.
 """
 
+import logging
+import warnings
 from collections.abc import Callable
 
 import numpy as np
@@ -20,6 +22,8 @@ from portopt import estimators, optimize
 
 Strategy = Callable[[pd.DataFrame, float], pd.Series]
 BASELINE = "Equal weight"
+
+logger = logging.getLogger(__name__)
 
 
 def equal_weight(returns: pd.DataFrame, rate: float) -> pd.Series:
@@ -46,6 +50,24 @@ def _from_skfolio(factory: Callable) -> Strategy:
     return strategy
 
 
+_cvar_solver = _from_skfolio(
+    lambda: MeanRisk(
+        risk_measure=RiskMeasure.CVAR, objective_function=ObjectiveFunction.MINIMIZE_RISK
+    )
+)
+
+
+def min_cvar(returns: pd.DataFrame, rate: float) -> pd.Series:
+    """skfolio's solution, replaced by an exact one if the solver reports poor accuracy."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="Solution may be inaccurate")
+        try:
+            return _cvar_solver(returns, rate)
+        except UserWarning:
+            logger.info("Inaccurate CVaR solution; solving the linear program instead.")
+    return optimize.min_cvar(returns)
+
+
 STRATEGIES: dict[str, Strategy] = {
     BASELINE: equal_weight,
     "Minimum variance": min_variance,
@@ -53,10 +75,5 @@ STRATEGIES: dict[str, Strategy] = {
     "Max Sharpe (shrunk)": _max_sharpe("bayes_stein", "ledoit_wolf"),
     "Hierarchical risk parity": _from_skfolio(HierarchicalRiskParity),
     "Risk parity": _from_skfolio(lambda: RiskBudgeting(risk_measure=RiskMeasure.VARIANCE)),
-    "Minimum CVaR": _from_skfolio(
-        lambda: MeanRisk(
-            risk_measure=RiskMeasure.CVAR,
-            objective_function=ObjectiveFunction.MINIMIZE_RISK,
-        )
-    ),
+    "Minimum CVaR": min_cvar,
 }

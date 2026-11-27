@@ -1,9 +1,12 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
 from tests_support import make_prices
 
-from portopt import estimators, optimize, stability
+from portopt import estimators, optimize, stability, strategies
+from portopt.strategies import STRATEGIES
 
 
 def test_two_asset_solution_matches_theory():
@@ -64,3 +67,39 @@ def test_shrinkage_reduces_turnover():
 def test_stability_needs_enough_history(returns):
     with pytest.raises(ValueError):
         stability.rolling_weights(returns, "historical", "sample", window=2000)
+
+
+def test_exact_cvar_matches_skfolio(returns):
+    exact = optimize.min_cvar(returns)
+    library = STRATEGIES["Minimum CVaR"](returns, 0.0)
+
+    def tail_loss(weights):
+        losses = np.sort(-(returns @ weights).to_numpy())
+        return losses[-45:].mean()
+
+    assert exact.sum() == pytest.approx(1)
+    assert tail_loss(exact) == pytest.approx(tail_loss(library), rel=1e-3)
+
+
+def test_inaccurate_solution_is_replaced(returns, monkeypatch):
+    def inaccurate(history, rate):
+        warnings.warn("Solution may be inaccurate. Try another solver.", stacklevel=2)
+
+    monkeypatch.setattr(strategies, "_cvar_solver", inaccurate)
+    weights = strategies.min_cvar(returns, 0.0)
+    pd.testing.assert_series_equal(weights, optimize.min_cvar(returns))
+
+
+def test_solver_retries_before_failing(returns, monkeypatch):
+    real = optimize.minimize
+    calls = []
+
+    def stalls_once(*args, **kwargs):
+        calls.append(1)
+        result = real(*args, **kwargs)
+        result.success = len(calls) > 1
+        return result
+
+    monkeypatch.setattr(optimize, "minimize", stalls_once)
+    optimize.min_variance(estimators.sample_covariance(returns))
+    assert len(calls) == 2
