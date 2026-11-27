@@ -41,7 +41,7 @@ trading costs. Sharpe ratios:
 | Minimum CVaR | 0.30 | 0.63 | 0.78 |
 
 **No strategy beat equal weighting by a statistically convincing margin in any group.**
-Max Sharpe also traded roughly 9 to 14 times as much. Full tables, benchmarks and charts are
+Max Sharpe also traded roughly 8 to 16 times as much. Full tables, benchmarks and charts are
 in [docs/RESULTS.md](docs/RESULTS.md).
 
 The verdict combines a block bootstrap of the Sharpe difference, a Holm correction for
