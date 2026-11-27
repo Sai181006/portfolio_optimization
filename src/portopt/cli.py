@@ -9,6 +9,7 @@ import pandas as pd
 import typer
 
 from portopt import (
+    cpcv,
     data,
     estimators,
     explain,
@@ -121,6 +122,9 @@ def backtest_command(
     ] = False,
     summary: Annotated[bool, typer.Option("--explain", help="Add a plain summary.")] = False,
     ml: Annotated[bool, typer.Option("--ml", help="Include ML forecast strategies.")] = False,
+    show_paths: Annotated[
+        bool, typer.Option("--cpcv", help="Add combinatorial purged cross-validation.")
+    ] = False,
 ) -> None:
     """Test every strategy out of sample and judge it against equal weight."""
     returns = data.calculate_returns(load(tickers, start, end, csv))
@@ -148,6 +152,14 @@ def backtest_command(
         else:
             typer.echo("\nFactor exposures")
             typer.echo(exposures.to_string(float_format="{:.2f}".format))
+    if show_paths:
+        try:
+            paths = cpcv.evaluate(returns, chosen, rates=series)
+        except (ValueError, RuntimeError) as error:
+            typer.echo(f"Cross-validation unavailable: {error}")
+        else:
+            typer.echo("\nCross-validation paths (no trading costs)")
+            typer.echo(paths.to_string(float_format="{:.2f}".format))
     if summary:
         text, source = explain.summarize(study.metrics, study.verdict, study.conclusion)
         typer.echo(f"\nSummary ({source}):\n{text}")

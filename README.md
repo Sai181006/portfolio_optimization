@@ -47,8 +47,12 @@ in [docs/RESULTS.md](docs/RESULTS.md).
 The verdict combines a block bootstrap of the Sharpe difference, a Holm correction for
 testing several strategies, a rerun at higher trading costs and a deflated Sharpe ratio.
 
+Combinatorial purged cross-validation (`--cpcv`) adds a second view across 7 test paths.
+Equal weight stayed ahead on every path for large stocks. For sector ETFs, hierarchical risk
+parity led it on all 7, but only by 0.79 to 0.74 in median Sharpe and before trading costs.
+
 ```
-uv run portopt backtest --tickers SPY,TLT,GLD,VNQ --output results
+uv run portopt backtest --tickers SPY,TLT,GLD,VNQ --cpcv --output results
 ```
 
 ## Risk Analysis

@@ -13,6 +13,9 @@ excess of the 3-month US Treasury bill. This is not investment advice.
 - p-values come from a 21-day block bootstrap with a Holm correction
 - Deflated Sharpe: probability of real skill after allowing for the number of
   strategies tried
+- Cross-validation holds out every pair of 8 periods in turn, giving 7 test paths. It
+  ignores trading costs and trains on data from before and after each test period, so
+  it shows robustness and not a tradable record
 
 ## Multi-asset ETFs
 
@@ -44,6 +47,18 @@ Assets: SPY, EFA, EEM, TLT, IEF, GLD, VNQ, DBC. Test period starts 2012-01-04.
 
 ![Multi-asset ETFs](images/backtest_1.png)
 
+### Combinatorial purged cross-validation
+
+| Strategy | Median Sharpe | Lowest | Highest | Paths ahead |
+|---|---|---|---|---|
+| Max Sharpe (sample) | 0.58 | 0.47 | 0.72 | 4/7 |
+| Equal weight | 0.57 | 0.57 | 0.57 | - |
+| Risk parity | 0.56 | 0.56 | 0.58 | 1/7 |
+| Minimum variance | 0.56 | 0.52 | 0.57 | 1/7 |
+| Max Sharpe (shrunk) | 0.56 | 0.47 | 0.74 | 3/7 |
+| Minimum CVaR | 0.51 | 0.45 | 0.57 | 1/7 |
+| Hierarchical risk parity | 0.49 | 0.48 | 0.51 | 0/7 |
+
 ## US sector ETFs
 
 Assets: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. Test period starts 2012-01-04.
@@ -74,6 +89,18 @@ Assets: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. Test period starts 2012-01-
 
 ![US sector ETFs](images/backtest_2.png)
 
+### Combinatorial purged cross-validation
+
+| Strategy | Median Sharpe | Lowest | Highest | Paths ahead |
+|---|---|---|---|---|
+| Hierarchical risk parity | 0.79 | 0.78 | 0.80 | 7/7 |
+| Max Sharpe (shrunk) | 0.75 | 0.70 | 0.80 | 5/7 |
+| Risk parity | 0.75 | 0.75 | 0.75 | 7/7 |
+| Max Sharpe (sample) | 0.74 | 0.67 | 0.81 | 5/7 |
+| Equal weight | 0.74 | 0.74 | 0.74 | - |
+| Minimum variance | 0.73 | 0.72 | 0.75 | 3/7 |
+| Minimum CVaR | 0.72 | 0.71 | 0.73 | 0/7 |
+
 ## Large US stocks
 
 Assets: AAPL, MSFT, GOOG, JNJ, XOM, JPM, PG, WMT. Test period starts 2012-01-04.
@@ -103,6 +130,18 @@ Assets: AAPL, MSFT, GOOG, JNJ, XOM, JPM, PG, WMT. Test period starts 2012-01-04.
 | Max Sharpe (sample) | 0.76 | 98.6% | 195.5% | -0.33 | -0.70 | -0.02 | 0.057 | -0.40 | 4/15 | 0.342 | Not proven |
 
 ![Large US stocks](images/backtest_3.png)
+
+### Combinatorial purged cross-validation
+
+| Strategy | Median Sharpe | Lowest | Highest | Paths ahead |
+|---|---|---|---|---|
+| Equal weight | 1.02 | 1.02 | 1.02 | - |
+| Risk parity | 1.01 | 1.01 | 1.01 | 0/7 |
+| Hierarchical risk parity | 0.98 | 0.98 | 0.98 | 0/7 |
+| Minimum variance | 0.89 | 0.87 | 0.89 | 0/7 |
+| Max Sharpe (shrunk) | 0.85 | 0.82 | 0.92 | 0/7 |
+| Minimum CVaR | 0.85 | 0.81 | 0.86 | 0/7 |
+| Max Sharpe (sample) | 0.83 | 0.74 | 0.91 | 0/7 |
 
 These companies were picked knowing they survived and grew, so their
 returns are flattered by hindsight.

@@ -7,7 +7,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from portopt import data, report, scenarios, var_backtest
+from portopt import cpcv, data, report, scenarios, var_backtest
 from portopt.strategies import STRATEGIES
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
@@ -33,6 +33,9 @@ excess of the 3-month US Treasury bill. This is not investment advice.
 - p-values come from a 21-day block bootstrap with a Holm correction
 - Deflated Sharpe: probability of real skill after allowing for the number of
   strategies tried
+- Cross-validation holds out every pair of 8 periods in turn, giving 7 test paths. It
+  ignores trading costs and trains on data from before and after each test period, so
+  it shows robustness and not a tradable record
 """
 
 
@@ -99,6 +102,17 @@ def main():
             f"![{name}](images/backtest_{number}.png)",
             "",
         ]
+        paths = cpcv.evaluate(returns, rates=risk_free)
+        shown = paths.astype(object)
+        for column in ("Median Sharpe", "Lowest", "Highest"):
+            shown[column] = paths[column].map("{:.2f}".format)
+        text += [
+            "### Combinatorial purged cross-validation",
+            "",
+            report.to_markdown(shown),
+            "",
+        ]
+        print(shown.to_string())
         if name == "Large US stocks":
             text += [
                 "These companies were picked knowing they survived and grew, so their",

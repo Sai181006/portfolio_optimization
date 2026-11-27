@@ -46,11 +46,12 @@ def test_backtest_extras_work_offline(csv_file, monkeypatch):
     monkeypatch.setattr("portopt.factors.load_factors", offline)
     monkeypatch.delenv("PORTOPT_LLM_URL", raising=False)
     args = ["backtest", "--tickers", "ZED,ABC", "--csv", str(csv_file), "--risk-free", "0.02"]
-    result = runner.invoke(app, [*args, "--factors", "--explain", "--ml"])
+    result = runner.invoke(app, [*args, "--factors", "--explain", "--ml", "--cpcv"])
     assert result.exit_code == 0, result.output
     assert "ML ridge" in result.output
     assert "Factor data unavailable" in result.output
     assert "Summary (rules)" in result.output
+    assert "Paths ahead" in result.output
 
 
 def test_run_accepts_views(csv_file):
