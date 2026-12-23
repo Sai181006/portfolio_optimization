@@ -10,6 +10,7 @@ from portopt.holdings import Lot
 from portopt.portfolio import BENCHMARKS, Portfolio
 
 LOTS = "lots"
+LOAD_NOTES = "load_notes"
 
 
 @st.cache_resource(show_spinner=False)
@@ -93,6 +94,8 @@ def load() -> Portfolio:
         st.error(str(error))
         st.page_link("views/holdings.py", label="Check my holdings", icon=":material/edit_note:")
         st.stop()
+    for note in state.get(LOAD_NOTES, []):
+        st.caption(note)
     st.caption(f"Prices: {found.source}")
     for note in found.notes:
         (st.warning if found.stale else st.caption)(note)

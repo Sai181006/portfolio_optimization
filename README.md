@@ -198,6 +198,20 @@ column; average cost and purchase date are optional:
 uv run portopt checkup holdings.csv --suffix .NS
 ```
 
+No shares yet? **My holdings > Try real shares** loads a pretend portfolio with real prices.
+
+### Load holdings from Zerodha
+
+Optional, and only on your own computer. Your login happens on Zerodha's site. The app reads the
+holdings once, then ends the session. It has no code that places orders.
+
+1. Create a free Personal app at [developers.kite.trade](https://developers.kite.trade) with the
+   redirect URL `http://127.0.0.1:8501/holdings`
+2. Set `KITE_API_KEY` and `KITE_API_SECRET` in the terminal that starts the app. Never commit them
+3. Open `http://127.0.0.1:8501/holdings` and choose **Load from Zerodha**
+
+It is tested against a stand-in server and Zerodha's published sample data, not yet a real account.
+
 ## Price Data
 
 Prices come from the first of these that works:
@@ -285,7 +299,12 @@ uv run ruff check .
 uv run mypy
 ```
 
-Tests use synthetic prices and run offline.
+Tests use synthetic prices and run offline. A separate weekly job checks real prices from Yahoo
+Finance, because offline tests cannot notice a provider changing its format:
+
+```
+uv run python scripts/live_check.py
+```
 
 ## Sample Output
 

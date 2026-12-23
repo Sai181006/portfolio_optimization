@@ -1,7 +1,7 @@
 """Synthetic prices so the app can be explored without a data connection."""
 
-from collections.abc import Sequence
-from datetime import UTC, datetime
+from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime
 
 import numpy as np
 import pandas as pd
@@ -84,4 +84,31 @@ def demo_lots() -> list[Lot]:
         day = prices.index[prices.index <= prices.index[-1] - pd.Timedelta(days=days_ago)][-1]
         quantity = float(round(value / prices[name].iloc[-1]))
         lots.append(Lot(name, quantity, float(prices.loc[day, name]), day.date()))
+    return lots
+
+
+# Real shares and funds, so anyone can try real prices without owning any.
+PAPER = [
+    ("INFY.NS", 100_000, 1100),
+    ("HDFCBANK.NS", 100_000, 1100),
+    ("RELIANCE.NS", 80_000, 800),
+    ("ITC.NS", 60_000, 500),
+    ("GOLDBEES.NS", 60_000, 300),
+    ("INFY.NS", 40_000, 200),
+]
+
+
+def paper_lots(
+    fetch: Callable[[Sequence[str], str, str], PriceData], start: date = date(2018, 1, 1)
+) -> list[Lot]:
+    """Pretend purchases at the real prices of those days."""
+    today = date.today()
+    tickers = list(dict.fromkeys(name for name, _, _ in PAPER))
+    # The same range as portfolio.build() uses, so prices are downloaded once.
+    prices = fetch(tickers, start.isoformat(), today.isoformat()).prices
+    lots = []
+    for name, rupees, days_ago in PAPER:
+        day = prices.index[prices.index <= pd.Timestamp(today) - pd.Timedelta(days=days_ago)][-1]
+        price = float(prices.loc[day, name])
+        lots.append(Lot(name, float(rupees // price), round(price, 2), day.date()))
     return lots
