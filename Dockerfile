@@ -15,6 +15,7 @@ RUN uv sync --locked --no-dev --no-editable --no-cache
 COPY app.py ./
 COPY views ./views
 COPY .streamlit ./.streamlit
+COPY static ./static
 
 RUN useradd --create-home appuser
 USER appuser

@@ -10,12 +10,13 @@ import plotly.graph_objects as go
 from portopt import metrics, optimize
 from portopt.backtest import Result
 
-FIRST, SECOND = "#257de0", "#f47230"  # a pair that colour-blind readers can tell apart
-GAIN, LOSS, NEUTRAL = "#257de0", "#dc3c3d", "#9c9c9c"
+FIRST, SECOND = "#7357c4", "#e39a1b"  # a pair that colour-blind readers can tell apart
+GAIN, LOSS, NEUTRAL = "#7357c4", "#cf4257", "#958ea6"
 
 
 def weights_chart(weights: pd.Series) -> go.Figure:
     figure = px.bar(x=weights.index, y=weights.to_numpy(), labels={"x": "Asset", "y": "Weight"})
+    figure.update_traces(marker_color=FIRST)
     figure.update_yaxes(tickformat=".0%")
     return figure
 
@@ -50,7 +51,7 @@ def frontier_chart(
         y=[optimize.portfolio_return(weights, mu)],
         mode="markers",
         name="Selected portfolio",
-        marker={"symbol": "star", "size": 18, "color": "red"},
+        marker={"symbol": "star", "size": 18, "color": SECOND},
     )
     figure.update_layout(
         xaxis={"title": "Volatility", "tickformat": ".0%"},
@@ -84,7 +85,7 @@ def drawdown_chart(results: Mapping[str, Result]) -> go.Figure:
 
 def distribution_chart(values: np.ndarray, initial: float, var: float, cvar: float) -> go.Figure:
     figure = px.histogram(x=values[-1], nbins=60, labels={"x": "Value after one year"})
-    figure.add_vline(x=initial - var, line_dash="dash", line_color="red", annotation_text="VaR")
+    figure.add_vline(x=initial - var, line_dash="dash", line_color=LOSS, annotation_text="VaR")
     figure.add_vline(
         x=initial - cvar,
         line_dash="dot",
@@ -206,4 +207,65 @@ def correlation_chart(returns: pd.DataFrame) -> go.Figure:
     figure.update_yaxes(autorange="reversed", showgrid=False)
     figure.update_xaxes(showgrid=False)
     figure.update_layout(height=110 + 38 * len(shown), margin={"l": 0, "r": 0, "t": 10, "b": 0})
+    return figure
+
+
+def evidence_chart(verdict: pd.DataFrame, chosen: str) -> go.Figure:
+    """The range of plausible results for each target, against a line for doing nothing."""
+    order = verdict.sort_values("Sharpe difference")
+    figure = go.Figure()
+    for name, row in order.iterrows():
+        colour = FIRST if name == chosen else NEUTRAL
+        figure.add_scatter(
+            x=[row["Low 95%"], row["High 95%"]],
+            y=[name, name],
+            mode="lines",
+            line={"color": colour, "width": 12 if name == chosen else 6},
+            opacity=0.45,
+            hoverinfo="skip",
+        )
+        figure.add_scatter(
+            x=[row["Sharpe difference"]],
+            y=[name],
+            mode="markers",
+            marker={"color": colour, "size": 15 if name == chosen else 9},
+            hovertemplate=f"%{{y}}<br>Measured {row['Sharpe difference']:+.2f}<br>"
+            f"Plausible {row['Low 95%']:+.2f} to {row['High 95%']:+.2f}<extra></extra>",
+        )
+    figure.add_vline(x=0, line_color=SECOND, line_width=3)
+    figure.add_annotation(
+        x=0, y=1, yref="paper", yanchor="bottom", text="Doing nothing", showarrow=False
+    )
+    for side, text in ((0, "Worse"), (1, "Better")):
+        figure.add_annotation(
+            x=side,
+            y=0,
+            xref="paper",
+            yref="paper",
+            xanchor="right" if side else "left",
+            yanchor="top",
+            text=text,
+            showarrow=False,
+        )
+    low, high = float(order["Low 95%"].min()), float(order["High 95%"].max())
+    # Both sides of the line always show, even when every target lands on one of them.
+    low, high = min(low, -0.35 * abs(high)) * 1.08, max(high, 0.35 * abs(low)) * 1.08
+    figure.update_xaxes(range=[low, high], showgrid=False, zeroline=False, visible=False)
+    # Names sit above their bars, not beside them, so the bars keep the full width on a phone.
+    # They start at the line and run toward the wider side, so it never crosses them.
+    right = high >= -low
+    for name in order.index:
+        figure.add_annotation(
+            x=0,
+            y=name,
+            xanchor="left" if right else "right",
+            xshift=8 if right else -8,
+            yshift=16,
+            text=name,
+            showarrow=False,
+        )
+    figure.update_yaxes(visible=False)
+    figure.update_layout(
+        height=70 + 46 * len(order), showlegend=False, margin={"l": 0, "r": 0, "t": 30, "b": 24}
+    )
     return figure

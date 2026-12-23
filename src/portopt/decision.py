@@ -95,7 +95,7 @@ def judge(portfolio: Portfolio, trades: Plan, study: report.Study | None, name: 
         f"Fees and tax come to {cost:.2%} of the portfolio, paid once.",
     ]
 
-    result = "Not tested"
+    result, tested_drop = "Not tested", drop
     if study is not None:
         reached = after / after.sum()
         if (reached - trades.target).abs().max() > 0.05:
@@ -104,6 +104,12 @@ def judge(portfolio: Portfolio, trades: Plan, study: report.Study | None, name: 
             )
         row = study.verdict.loc[name]
         result = row["Verdict"]
+        swings = study.metrics["Volatility"]
+        tested_drop = 1 - swings[name] / swings[KEEP]
+        reasons.append(
+            f"In the month-by-month test, this target swung {abs(tested_drop):.0%} "
+            f"{'less' if tested_drop > 0 else 'more'} than your mix."
+        )
         reasons.append(
             f"In past data the change in Sharpe ratio was {row['Sharpe difference']:+.2f}, but "
             f"anything from {row['Low 95%']:+.2f} to {row['High 95%']:+.2f} fits the evidence."
@@ -113,7 +119,9 @@ def judge(portfolio: Portfolio, trades: Plan, study: report.Study | None, name: 
             "holdings did."
         )
 
-    calmer = drop >= WORTHWHILE_DROP
+    # The first figure uses prices the target was built from, so it alone proves little. The
+    # tested one uses only later prices, but is about the full target. Both must agree.
+    calmer = min(drop, tested_drop) >= WORTHWHILE_DROP
     if trades.trades.empty:
         headline, supported = "No trades needed: you are already close to this target.", False
     elif result == "Better":
@@ -125,7 +133,7 @@ def judge(portfolio: Portfolio, trades: Plan, study: report.Study | None, name: 
     elif calmer:
         headline, supported = (
             "It lowers risk, but the cost is high. New money avoids the tax.",
-            (False),
+            False,
         )
     else:
         headline, supported = "Not worth it: no proven gain and little change in risk.", False

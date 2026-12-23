@@ -131,6 +131,12 @@ def test_every_target_is_tested_against_doing_nothing(held):
     assert not outcome("Worse").supported
     free = decision.judge(held, replace(trades, tax=0.0), study, "Risk parity")
     assert free.supported and "lower risk" in free.headline
+    swings = study.metrics.copy()
+    swings.loc["Risk parity", "Volatility"] = swings.loc[decision.KEEP, "Volatility"] * 0.95
+    untested = decision.judge(
+        held, replace(trades, tax=0.0), replace(study, metrics=swings), "Risk parity"
+    )
+    assert not untested.supported  # the estimate alone is not enough
     nothing = rebalance.plan(held, held.weights)
     assert "No trades" in decision.judge(held, nothing, None, "x").headline
 

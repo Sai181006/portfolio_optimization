@@ -34,6 +34,8 @@ The demo portfolio and its prices are made up, so the app opens without a data c
    testing seven ideas. Trying targets until one looks good does not work here
 3. The answer weighs that evidence with the change in risk and the one-off cost of trading
 
+Risk has to fall both in the estimate for your exact trades and in the month-by-month test.
+
 | Evidence | Risk falls by a tenth or more | Cost | Answer |
 |---|---|---|---|
 | Better | any | any | Supported |
@@ -65,7 +67,7 @@ trading costs. Sharpe ratios:
 | Strategy | Multi-asset ETFs | US sector ETFs | Large US stocks |
 |---|---|---|---|
 | Equal weight | 0.50 | 0.77 | **1.09** |
-| Max Sharpe (shrunk) | **0.52** | 0.62 | 0.82 |
+| Max Sharpe (shrunk) | 0.50 | 0.62 | 0.82 |
 | Max Sharpe (sample) | 0.50 | 0.59 | 0.76 |
 | Hierarchical risk parity | 0.30 | **0.80** | 0.98 |
 | Risk parity | 0.43 | 0.78 | 1.06 |
@@ -93,7 +95,7 @@ The `risk` command goes beyond a single GBM path:
 
 - Simulates one year with multivariate normal, Student-t, block bootstrap and GARCH(1,1) models
 - Checks one day VaR forecasts against real losses with the Kupiec and Christoffersen tests
-- Replays the 2020 crash and the 2022 rate rises
+- Replays past crises, including the 2020 crash and the 2022 rate rises
 
 ```
 uv run portopt risk --tickers SPY,TLT,GLD --strategy "Risk parity"
@@ -198,6 +200,20 @@ column; average cost and purchase date are optional:
 uv run portopt checkup holdings.csv --suffix .NS
 ```
 
+No shares yet? **My holdings > Try real shares** loads a pretend portfolio with real prices.
+
+### Load holdings from Zerodha
+
+Optional, and only on your own computer. Your login happens on Zerodha's site. The app reads the
+holdings once, then ends the session. It has no code that places orders.
+
+1. Create a free Personal app at [developers.kite.trade](https://developers.kite.trade) with the
+   redirect URL `http://127.0.0.1:8501/holdings`
+2. Set `KITE_API_KEY` and `KITE_API_SECRET` in the terminal that starts the app. Never commit them
+3. Open `http://127.0.0.1:8501/holdings` and choose **Load from Zerodha**
+
+It is tested against a stand-in server and Zerodha's published sample data, not yet a real account.
+
 ## Price Data
 
 Prices come from the first of these that works:
@@ -213,7 +229,10 @@ flowchart LR
 - One provider supplies every ticker, so differently adjusted series are never mixed
 - A provider that fails three times in a row is skipped for five minutes
 - A misspelled ticker is reported as an error, not treated as an outage
-- Daily moves above 25% and gaps longer than a week are pointed out, never corrected
+- If a holding misses up to five days, its last known price is used, and the app says so when that
+  affects the latest day
+- A price at least three times too high or low that is back within five days is ignored, and named
+- Other daily moves above 25%, and gaps longer than a week, are pointed out and left as they are
 - The app, API and command line all say which source was used and how old the prices are
 
 Tiingo is optional. Set `TIINGO_API_KEY` to a free key to switch it on. It covers US tickers
@@ -285,7 +304,12 @@ uv run ruff check .
 uv run mypy
 ```
 
-Tests use synthetic prices and run offline.
+Tests use synthetic prices and run offline. A separate weekly job checks real prices from Yahoo
+Finance, because offline tests cannot notice a provider changing its format:
+
+```
+uv run python scripts/live_check.py
+```
 
 ## Sample Output
 

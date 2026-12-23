@@ -19,6 +19,7 @@ flowchart TB
   M["Calculations<br/>exposure, scenarios, optimize,<br/>strategies, backtest, verdict"]
   subgraph Data
     H["Holdings and CSV files<br/>holdings.py"]
+    B["Zerodha, read only<br/>broker.py"]
     X["Currency conversion<br/>currency.py"]
     F["Fallback and cache<br/>data.py"]
     S["Tiingo, Yahoo Finance<br/>sources.py"]
@@ -30,6 +31,7 @@ flowchart TB
   K & R --> M
   D -->|slow test| J --> M
   P --> H & X & F
+  W --> B --> H
   F --> S
 ```
 
@@ -87,6 +89,20 @@ long silent wait would only make people press the button again.
 **No Redis or Celery yet.** One web process with local workers meets the need and has nothing
 extra to run or pay for. Several web servers would need a shared queue. That change would stay
 inside `jobs.py`.
+
+**Lower risk has to be shown twice.** The estimate for the exact trades uses the same prices the
+target was built from, so it flatters the target. The walk-forward figure uses only later prices,
+but describes the full target. "Worth it for lower risk" needs both to fall by a tenth.
+
+**The look is set in one file.** Colours, type and spacing are in `.streamlit/config.toml`, with
+almost no custom CSS to break on an upgrade. The font (Anek Latin, SIL Open Font License) is
+served by the app, so opening it tells no font service about the visitor.
+
+**The broker connection reads once and leaves.** Zerodha's token could also place orders, so it
+is used for one request and then cancelled, even if that request fails. It is never saved or
+logged. Each login carries a random value that is accepted once, so a link made by someone else
+cannot load their account. The button appears only on the user's own computer: the keys belong to
+one person, and a public site should not ask strangers to log in to their broker.
 
 **Logs and metrics never hold amounts.** Each request has an ID, repeated in the reply and in
 every log line written while answering it. `/metrics` counts requests, shared tests and where

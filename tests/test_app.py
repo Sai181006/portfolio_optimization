@@ -1,11 +1,11 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from portopt import data, sources
+from portopt import charts, data, sources
 from portopt.holdings import Lot
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -90,7 +90,8 @@ def test_app_still_works_with_yahoo_switched_off(monkeypatch, tmp_path):
 def test_overview_opens_on_the_demo():
     app = start_app()
     assert not app.exception and not app.error
-    assert [m.label for m in app.metric][:3] == ["Value", "Gain", "Yearly return"]
+    assert "Your holdings are worth ₹" in app.title[0].value
+    assert [m.label for m in app.metric][1:3] == ["Gain", "Yearly return"]
     assert "made-up" in app.info[0].value
     assert any("nearly the same bet" in m.value for m in app.markdown)
 
@@ -133,3 +134,33 @@ def test_lab_refuses_mixed_currencies():
     next(t for t in app.text_input if t.label.startswith("Tickers")).set_value("AAPL,INFY.NS")
     button(app, "Run analysis").click().run()
     assert "different currencies" in app.error[0].value
+
+
+def test_pretend_portfolio(monkeypatch):
+    def fetch(tickers, start, end):
+        index = pd.bdate_range("2018-01-01", date.today() - timedelta(days=1))
+        steps = np.random.default_rng(3).normal(0.0004, 0.01, (len(index), len(tickers)))
+        prices = pd.DataFrame(100 * np.cumprod(1 + steps, axis=0), index=index, columns=tickers)
+        return data.PriceData(prices, "Test source", datetime.now(UTC))
+
+    monkeypatch.setattr(data, "fetch_prices", fetch)
+    app = open_page("holdings")
+    button(app, "Load the pretend portfolio").click().run()
+    assert not app.exception and not app.error
+    assert any("pretend portfolio with real prices" in c.value for c in app.caption)
+    assert next(m for m in app.metric if m.label == "Yearly return").value != "-"
+
+
+def test_zerodha_is_hidden_until_set_up():
+    app = open_page("holdings")
+    assert not any("Zerodha" in c.value for c in app.caption)
+
+
+def test_evidence_chart_shows_both_sides_of_doing_nothing():
+    for low, high in ((0.1, 0.9), (-0.9, -0.1), (-0.4, 0.5)):
+        table = pd.DataFrame(
+            {"Sharpe difference": [(low + high) / 2], "Low 95%": [low], "High 95%": [high]},
+            index=["Target"],
+        )
+        left, right = charts.evidence_chart(table, "Target").layout.xaxis.range
+        assert left < min(low, 0) and right > max(high, 0)

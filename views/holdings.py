@@ -1,8 +1,10 @@
 """Enter, upload or save holdings."""
 
+from urllib.parse import urlsplit
+
 import streamlit as st
 
-from portopt import holdings, sample
+from portopt import broker, data, holdings, sample
 from views import common
 
 EXCHANGES = {"India, NSE (.NS)": ".NS", "India, BSE (.BO)": ".BO", "US or already included": ""}
@@ -24,12 +26,52 @@ suffix = EXCHANGES[
 ]
 
 
-def use(lots: list[holdings.Lot]) -> None:
+def use(lots: list[holdings.Lot], notes: list[str] | None = None) -> None:
     st.session_state[common.LOTS] = tuple(lots)
+    st.session_state[common.LOAD_NOTES] = notes or []
     st.switch_page("views/overview.py")
 
 
-upload_tab, type_tab = st.tabs(["Upload a broker file", "Type them in"])
+def zerodha() -> None:
+    """Only on the user's own computer: the keys belong to one person's account."""
+    found = broker.keys()
+    if found is None or urlsplit(st.context.url or "").hostname not in ("localhost", "127.0.0.1"):
+        return
+    reply = st.query_params.to_dict()
+    if "request_token" in reply or "status" in reply:
+        st.query_params.clear()  # so that a refresh does not send a used token again
+        try:
+            broker.logins.finish(reply.get("state", ""))
+            if reply.get("status") != "success":
+                raise broker.BrokerError("The Zerodha login was cancelled.")
+            with st.spinner("Loading your holdings from Zerodha..."):
+                lots, notes = broker.load(found, reply.get("request_token", ""))
+        except broker.BrokerError as error:
+            st.error(str(error))
+        else:
+            use(lots, notes)
+    st.link_button("Load from Zerodha", broker.logins.start(found.key))
+    st.caption("You log in on Zerodha's own site. The app reads your holdings once, then logs out.")
+
+
+zerodha()
+upload_tab, type_tab, paper_tab = st.tabs(
+    ["Upload a broker file", "Type them in", "Try real shares"]
+)
+with paper_tab:
+    st.write(
+        "No shares yet? Load a pretend portfolio of five real Indian shares and funds, as if "
+        "bought at the real prices of past days. Prices are adjusted for dividends and splits, "
+        "so gains include dividends."
+    )
+    if st.button("Load the pretend portfolio", type="primary"):
+        try:
+            with st.spinner("Loading prices..."):
+                pretend = sample.paper_lots(data.fetch_prices, st.session_state["start"])
+        except (ValueError, IndexError, OSError) as error:
+            st.error(str(error))
+        else:
+            use(pretend, ["This is a pretend portfolio with real prices."])
 with upload_tab:
     upload = st.file_uploader(
         "CSV file",
@@ -83,4 +125,5 @@ if not common.is_demo():
     )
     if two.button("Back to the demo"):
         del st.session_state[common.LOTS]
+        st.session_state.pop(common.LOAD_NOTES, None)
         st.rerun()

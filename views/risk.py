@@ -12,7 +12,7 @@ def accuracy(series):
     return var_backtest.evaluate(series)
 
 
-st.title("Risk")
+st.title("What could you lose?")
 held = common.load()
 returns, weights = held.returns, held.weights
 
