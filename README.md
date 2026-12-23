@@ -1,5 +1,8 @@
 # Portfolio Check-up
 
+**[Try the live app](https://portfolio-checkup.streamlit.app)**. It opens on a made-up portfolio. For real prices, choose
+**My holdings > Try real shares**.
+
 Most portfolio tools show you an "optimal" mix. This one starts from what you already own
 and asks a harder question: **is changing it worth it?** A suggestion has to beat doing
 nothing on your own holdings, after costs, before the app supports it.
