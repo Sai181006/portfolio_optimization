@@ -9,13 +9,14 @@ from portopt.currency import money
 from views import common
 
 STYLE = {
-    Level.ACT: ("🔴", "Act"),
-    Level.WATCH: ("🟠", "Watch"),
-    Level.INFO: ("🔵", "Good to know"),
-    Level.GOOD: ("🟢", "Good"),
+    Level.ACT: ":red[:material/error:]",
+    Level.WATCH: ":orange[:material/visibility:]",
+    Level.INFO: ":violet[:material/info:]",
+    Level.GOOD: ":green[:material/check_circle:]",
 }
+URGENT = (Level.ACT, Level.WATCH)
 
-st.title("Overview")
+headline = st.container()
 held = common.load()
 table = held.positions()
 
@@ -24,11 +25,25 @@ known = table["Cost"].notna().all()
 yearly = held.yearly_return()
 other = held.same_money_in_benchmark()
 
+with headline:
+    st.title(f"Your holdings are worth {common.cash(held.total, held)}")
+    if other:
+        gap = held.total - other[0]
+        st.markdown(
+            f"That is **{common.cash(abs(gap), held)} {'more' if gap >= 0 else 'less'}** than if "
+            f"the same money had gone into {held.benchmark_name} on the same days."
+        )
+    else:
+        st.markdown(
+            "Add an average cost and purchase date for every holding to compare with "
+            f"{held.benchmark_name}."
+        )
+
 one, two, three, four = st.columns(4)
 one.metric(
-    "Value",
-    money(held.total, held.base),
-    f"{moved / (held.total - moved):+.2%} on {held.today:%d %b}",
+    f"Change on {held.today:%d %b}",
+    money(moved, held.base),
+    f"{moved / (held.total - moved):+.2%}",
 )
 if known:
     gain = float(table["Gain"].sum())
@@ -41,33 +56,23 @@ three.metric(
     help="Allows for when each amount was invested (XIRR). Leaves out dividends you were paid "
     "and shares you already sold. Needs a cost and purchase date for every holding.",
 )
-if other:
-    value, theirs = other
-    four.metric(
-        f"Same money in {held.benchmark_name}",
-        money(value, held.base),
-        f"you are {money(abs(held.total - value), held.base)} "
-        f"{'ahead' if held.total >= value else 'behind'}",
-        delta_color="green" if held.total >= value else "red",
-        delta_arrow="up" if held.total >= value else "down",
-        help="What you would have today if every purchase had gone into this fund on the same "
-        "day." + (f" Its yearly return would be {theirs:.1%}." if theirs is not None else ""),
-    )
-else:
-    four.metric(
-        f"Same money in {held.benchmark_name}",
-        "-",
-        help="Needs a cost and purchase date for every holding, and benchmark prices since then.",
-    )
+four.metric(
+    f"Yearly return of {held.benchmark_name}",
+    f"{other[1]:.1%}" if other and other[1] is not None else "-",
+    help="If every purchase had gone into this fund on the same day. Needs a cost and purchase "
+    "date for every holding, and benchmark prices since then.",
+)
 
 left, right = st.columns([1, 1], gap="large")
 with left:
+    findings = checkup.check(held)
+    urgent = sum(finding.level in URGENT for finding in findings)
     st.subheader("Health check")
-    for finding in checkup.check(held):
-        icon, word = STYLE[finding.level]
-        with st.container(border=True):
-            st.markdown(f"{icon} **{finding.title}** · :gray[{word}]")
-            st.markdown(finding.detail.replace("$", "\\$"))
+    st.write(f"{urgent} to look at." if urgent else "Nothing needs attention.")
+    for finding in findings:
+        st.markdown(
+            f"{STYLE[finding.level]} **{finding.title}**  \n{finding.detail}".replace("$", "\\$")
+        )
     with st.expander("How these are decided"):
         limits = checkup.Limits()
         st.markdown(
@@ -86,7 +91,7 @@ with right:
         shares = exposure.risk_shares(held.returns, held.weights)
         st.plotly_chart(charts.exposure_chart(held.weights, shares))
         st.caption(
-            "Where the orange bar is longer, a holding adds more risk than its size suggests. "
+            "Where the yellow bar is longer, a holding adds more risk than its size suggests. "
             "A negative share means it softens the others' falls."
         )
     else:

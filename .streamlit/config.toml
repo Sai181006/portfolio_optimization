@@ -1,11 +1,59 @@
 [browser]
 gatherUsageStats = false
 
+[client]
+toolbarMode = "minimal"
+
 [server]
 maxUploadSize = 10
+enableStaticServing = true
+
+# Colours come from Indian banknotes: the lavender of the 100 rupee note for surfaces and the
+# marigold of the 200 for risk. Violet and marigold stay apart for colour-blind readers.
+[theme]
+font = "Anek Latin, sans-serif"
+headingFont = "Anek Latin, sans-serif"
+baseFontSize = 17
+headingFontSizes = ["2.35rem", "1.5rem", "1.2rem"]
+headingFontWeights = [650, 600, 600]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 550
+baseRadius = "0.3rem"
+
+[[theme.fontFaces]]
+family = "Anek Latin"
+url = "app/static/anek-latin.woff2"
+weight = "100 800"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+
+[[theme.fontFaces]]
+family = "Anek Latin"
+url = "app/static/anek-latin-ext.woff2"
+weight = "100 800"
+unicodeRange = "U+0100-0130, U+0132-0151, U+0154-02BA, U+20A0-20AB, U+20AD-20C0"
 
 [theme.light]
-primaryColor = "#257de0"
+primaryColor = "#5b3fa6"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1eef8"
+textColor = "#2a2140"
+borderColor = "#d9d2ea"
+blueBackgroundColor = "#f1eef8"
+blueTextColor = "#2a2140"
+
+[theme.light.sidebar]
+backgroundColor = "#e9e4f5"
+secondaryBackgroundColor = "#ffffff"
 
 [theme.dark]
-primaryColor = "#338ced"
+primaryColor = "#8468e0"
+backgroundColor = "#1b1628"
+secondaryBackgroundColor = "#282038"
+textColor = "#ece8f6"
+borderColor = "#453a5e"
+blueBackgroundColor = "#282038"
+blueTextColor = "#ece8f6"
+
+[theme.dark.sidebar]
+backgroundColor = "#241c35"
+secondaryBackgroundColor = "#33294a"

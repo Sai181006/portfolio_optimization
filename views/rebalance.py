@@ -23,7 +23,7 @@ def evidence(_held, key, rate, limit, cost_bps):
     return jobs.runner.run(decision.work(_held, rate, limit, cost_bps))
 
 
-st.title("Rebalance")
+st.title("Is a change worth it?")
 held = common.load()
 count = len(held.weights)
 if count < 2:
@@ -133,7 +133,7 @@ j.metric(
 )
 k.metric("Cash left over", money(trades.cash_left, held.base))
 for note in trades.notes:
-    st.caption(f"⚠️ {note}")
+    st.caption(f":orange[:material/warning:] {note}")
 
 after = trades.quantities * held.last_prices
 st.plotly_chart(charts.change_chart(held.weights, after / after.sum()))
@@ -147,11 +147,24 @@ if goal != OWN:
         problem = str(error)
 verdict = decision.judge(held, trades, study, GOALS.get(goal, OWN))
 
+names = {rule: label for label, rule in GOALS.items()} | {
+    "Max Sharpe (sample)": "Best past return, no safeguards"
+}
 with answer:
-    st.caption("Is it worth it?")
-    st.markdown(f"### {'✅' if verdict.supported else '✋'} {verdict.headline}")
-    for reason in verdict.reasons:
-        st.markdown(f"- {reason}")
+    mark = (
+        ":green[:material/check_circle:]" if verdict.supported else ":orange[:material/pan_tool:]"
+    )
+    st.markdown(f"## {mark} {verdict.headline}")
+    if study is not None:
+        st.plotly_chart(
+            charts.evidence_chart(study.verdict.drop(index=decision.KEEP).rename(index=names), goal)
+        )
+        st.caption(
+            "Return for the risk taken, compared with keeping your mix. The dot is what past data "
+            "showed and the bar is what could plausibly be true. A bar that crosses the yellow "
+            "line means the difference may be luck."
+        )
+    st.markdown("\n".join(f"- {reason}" for reason in verdict.reasons))
     if goal == OWN:
         st.caption("Your own percentages are not tested on past data, only for risk and cost.")
     if problem:
@@ -159,9 +172,6 @@ with answer:
 
 if study is not None:
     st.subheader("Every target against doing nothing")
-    names = {rule: label for label, rule in GOALS.items()} | {
-        "Max Sharpe (sample)": "Best past return, no safeguards"
-    }
     shown = study.metrics[["CAGR", "Volatility", "Sharpe", "Max drawdown"]].join(
         study.verdict[["Turnover", "Adjusted p", "Verdict"]]
     )

@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from portopt import data, sources
+from portopt import charts, data, sources
 from portopt.holdings import Lot
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -90,7 +90,8 @@ def test_app_still_works_with_yahoo_switched_off(monkeypatch, tmp_path):
 def test_overview_opens_on_the_demo():
     app = start_app()
     assert not app.exception and not app.error
-    assert [m.label for m in app.metric][:3] == ["Value", "Gain", "Yearly return"]
+    assert "Your holdings are worth ₹" in app.title[0].value
+    assert [m.label for m in app.metric][1:3] == ["Gain", "Yearly return"]
     assert "made-up" in app.info[0].value
     assert any("nearly the same bet" in m.value for m in app.markdown)
 
@@ -153,3 +154,13 @@ def test_pretend_portfolio(monkeypatch):
 def test_zerodha_is_hidden_until_set_up():
     app = open_page("holdings")
     assert not any("Zerodha" in c.value for c in app.caption)
+
+
+def test_evidence_chart_shows_both_sides_of_doing_nothing():
+    for low, high in ((0.1, 0.9), (-0.9, -0.1), (-0.4, 0.5)):
+        table = pd.DataFrame(
+            {"Sharpe difference": [(low + high) / 2], "Low 95%": [low], "High 95%": [high]},
+            index=["Target"],
+        )
+        left, right = charts.evidence_chart(table, "Target").layout.xaxis.range
+        assert left < min(low, 0) and right > max(high, 0)

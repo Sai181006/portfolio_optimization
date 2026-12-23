@@ -41,8 +41,7 @@ def is_demo() -> bool:
 
 def sidebar() -> None:
     start_worker()
-    with st.sidebar:
-        st.markdown("### Settings")
+    with st.sidebar.expander("Settings", expanded=not is_demo()):
         if is_demo():
             st.caption("The demo portfolio is in rupees. These apply to your own holdings.")
         base = st.selectbox("Currency", list(BENCHMARKS), key="base", disabled=is_demo())
@@ -80,10 +79,10 @@ def rate() -> float:
 def load() -> Portfolio:
     """The current portfolio, or an explanation and a stop."""
     if is_demo():
-        left, right = st.columns([4, 1], vertical_alignment="center")
-        left.info("You are looking at a made-up portfolio with made-up prices.", icon="🧪")
-        with right:
-            st.page_link("views/holdings.py", label="Use my holdings", icon=":material/edit_note:")
+        left, right = st.columns([3, 1], vertical_alignment="center")
+        left.info("This is a made-up portfolio with made-up prices, to show how the app works.")
+        if right.button("Use my holdings", type="primary", width="stretch"):
+            st.switch_page("views/holdings.py")
         return _demo()
     state = st.session_state
     try:

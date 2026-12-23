@@ -16,7 +16,9 @@ if __name__ == "__main__":
 
     from views import common
 
-    st.set_page_config(page_title="Portfolio Check-up", page_icon="🩺", layout="wide")
+    st.set_page_config(
+        page_title="Portfolio Check-up", page_icon=":material/balance:", layout="wide"
+    )
 
     page = st.navigation(
         [
@@ -29,7 +31,10 @@ if __name__ == "__main__":
             st.Page("views/lab.py", title="Strategy lab", icon=":material/science:"),
         ]
     )
+    st.logo("static/logo.svg", size="large")
     common.sidebar()
+    # Long lines are hard to read on a wide screen.
+    st.html("<style>.stMainBlockContainer {max-width: 1160px; padding-top: 3.5rem}</style>")
     page.run()
     st.caption(
         "For education only. Not investment advice. Past performance does not predict results."
