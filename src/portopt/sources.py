@@ -101,8 +101,8 @@ def fetch_tiingo(tickers: Sequence[str], start: str, end: str) -> pd.DataFrame:
 
 
 def _us_only(tickers: Sequence[str]) -> bool:
-    """Exchange suffixes (.NS) and index symbols (^NSEI) are Yahoo notation."""
-    return not any("." in ticker or ticker.startswith("^") for ticker in tickers)
+    """Exchange suffixes (.NS), indexes (^NSEI) and currencies (USDINR=X) are Yahoo notation."""
+    return not any(set(".^=") & set(ticker) for ticker in tickers)
 
 
 @dataclass

@@ -12,6 +12,8 @@ from portopt.data import CACHE_DIR
 
 URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTB3"
 FALLBACK_RATE = 0.04
+# India has no simple public download, so this is the last auction result, updated by hand.
+INDIA_RATE = (0.0613, "91-day Indian Treasury bill, auction of 16 December 2026")
 
 logger = logging.getLogger(__name__)
 
@@ -57,3 +59,8 @@ def latest_rate() -> tuple[float, str]:
         logger.warning("Rate download failed; assuming %.1f%%.", FALLBACK_RATE * 100)
         return FALLBACK_RATE, "assumed rate (download failed)"
     return float(series.iloc[-1]), f"3-month T-bill on {series.index[-1]:%Y-%m-%d}"
+
+
+def default_rate(base: str) -> tuple[float, str]:
+    """Return on cash in the given currency, and where the figure came from."""
+    return INDIA_RATE if base == "INR" else latest_rate()

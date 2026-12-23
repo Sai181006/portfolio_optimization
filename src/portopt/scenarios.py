@@ -13,8 +13,12 @@ from portopt import metrics
 TRADING_DAYS = 252
 METHODS = ("normal", "student_t", "bootstrap", "garch")
 STRESS_PERIODS = {
+    "Financial crisis 2007-09": ("2007-10-09", "2009-03-09"),
+    "Late 2018 sell-off": ("2018-09-20", "2018-12-24"),
     "COVID crash 2020": ("2020-02-19", "2020-03-23"),
     "Rate rises 2022": ("2022-01-03", "2022-10-12"),
+    "India correction 2024-25": ("2024-09-26", "2025-03-04"),
+    "Tariff sell-off 2025": ("2025-04-02", "2025-04-08"),
 }
 
 
@@ -114,3 +118,27 @@ def stress_test(returns: pd.DataFrame, weights: pd.Series) -> pd.DataFrame:
             "Worst day": float(part.min()),
         }
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def likely_loss(
+    returns: pd.DataFrame,
+    weights: pd.Series,
+    value: float,
+    days: int = 21,
+    confidence: float = 0.95,
+    paths: int = 5000,
+) -> float:
+    """Loss exceeded with probability 1 - confidence over a number of trading days.
+
+    Past average growth is removed first. It is too uncertain to be allowed to make a
+    risk figure look smaller.
+    """
+    level = returns - returns.mean()
+    moves = simulate_returns(level, weights, "bootstrap", steps=days, paths=paths)
+    final = np.prod(1 + moves, axis=0) - 1
+    return float(max(-np.quantile(final, 1 - confidence), 0) * value)
+
+
+def market_shock(betas: pd.Series, values: pd.Series, shock: float) -> pd.Series:
+    """Gain or loss per holding if the market moves by the shock and past links hold."""
+    return (betas * shock).clip(lower=-1).reindex(values.index) * values

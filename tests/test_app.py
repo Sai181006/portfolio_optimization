@@ -6,6 +6,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from portopt import data, sources
+from portopt.holdings import Lot
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
@@ -14,13 +15,21 @@ def start_app():
     return AppTest.from_file(APP, default_timeout=180).run()
 
 
+def open_page(name):
+    return start_app().switch_page(f"views/{name}.py").run()
+
+
 def button(app, label):
     return next(b for b in app.button if b.label == label)
 
 
+def data_source(app):
+    return next(r for r in app.radio if r.label == "Data")
+
+
 def test_full_flow_on_sample_data():
-    app = start_app()
-    app.sidebar.radio[0].set_value("Sample data (synthetic)")
+    app = open_page("lab")
+    data_source(app).set_value("Sample data (synthetic)")
     button(app, "Run analysis").click().run()
     assert not app.exception
     assert not app.error
@@ -34,15 +43,15 @@ def test_full_flow_on_sample_data():
 
 
 def test_missing_upload_shows_error():
-    app = start_app()
-    app.sidebar.radio[0].set_value("Upload CSV")
+    app = open_page("lab")
+    data_source(app).set_value("Upload CSV")
     button(app, "Run analysis").click().run()
     assert "CSV" in app.error[0].value
 
 
 def test_black_litterman_views():
-    app = start_app()
-    app.sidebar.radio[0].set_value("Sample data (synthetic)")
+    app = open_page("lab")
+    data_source(app).set_value("Sample data (synthetic)")
     next(s for s in app.selectbox if s.label == "Expected returns").set_value("black_litterman")
 
     def views():
@@ -70,9 +79,57 @@ def test_app_still_works_with_yahoo_switched_off(monkeypatch, tmp_path):
     saved = pd.DataFrame(100 * np.cumprod(1 + steps, axis=0), index=index, columns=names)
     data._save(saved, names, "2018-01-01", str(date.today() - timedelta(days=3)), "Yahoo Finance")
 
-    app = start_app()
+    app = open_page("lab")
     button(app, "Run analysis").click().run()
     assert not app.exception and not app.error
     assert len(app.tabs) == 4
     assert "Live prices are unavailable" in app.warning[0].value
     assert any(c.value.startswith("Prices: Yahoo Finance") for c in app.caption)
+
+
+def test_overview_opens_on_the_demo():
+    app = start_app()
+    assert not app.exception and not app.error
+    assert [m.label for m in app.metric][:3] == ["Value", "Gain", "Yearly return"]
+    assert "made-up" in app.info[0].value
+    assert any("nearly the same bet" in m.value for m in app.markdown)
+
+
+def test_risk_page_reacts_to_the_slider():
+    app = open_page("risk")
+    before = [m.value for m in app.markdown if "of the portfolio" in m.value]
+    app.slider[0].set_value(-50).run()
+    after = [m.value for m in app.markdown if "of the portfolio" in m.value]
+    assert not app.exception and before != after
+
+
+def test_rebalance_page():
+    app = open_page("rebalance")
+    assert not app.exception and not app.error
+    assert any("lowers risk" in m.value for m in app.markdown)
+    next(r for r in app.radio if r.label == "How").set_value("Only invest new money").run()
+    assert not app.exception and not app.error
+    assert next(m for m in app.metric if m.label == "Tax estimate").value == "₹0"
+    next(s for s in app.selectbox if s.label == "Aim for").set_value("My own percentages").run()
+    assert not app.exception and not app.error
+
+
+def test_holdings_page_and_bad_ticker(monkeypatch, tmp_path):
+    def unknown(tickers, start, end):
+        raise sources.UnknownTickers(tickers)
+
+    monkeypatch.setattr(data, "CACHE_DIR", tmp_path)
+    monkeypatch.setitem(sources.SOURCES, "yahoo", sources.Source("Yahoo Finance", unknown))
+    app = open_page("holdings")
+    assert not app.exception and not app.error
+    app.session_state["lots"] = (Lot("NOPE.NS", 1),)
+    app.switch_page("views/overview.py").run()
+    assert not app.exception
+    assert "NOPE.NS" in app.error[0].value
+
+
+def test_lab_refuses_mixed_currencies():
+    app = open_page("lab")
+    next(t for t in app.text_input if t.label.startswith("Tickers")).set_value("AAPL,INFY.NS")
+    button(app, "Run analysis").click().run()
+    assert "different currencies" in app.error[0].value

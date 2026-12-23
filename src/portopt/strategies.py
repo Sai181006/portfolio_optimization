@@ -37,7 +37,7 @@ def min_variance(returns: pd.DataFrame, rate: float) -> pd.Series:
 def _max_sharpe(return_method: str, cov_method: str) -> Strategy:
     def strategy(returns: pd.DataFrame, rate: float) -> pd.Series:
         mu, cov = estimators.estimate(returns, return_method, cov_method, rate)
-        return optimize.max_sharpe(mu, cov, rate)
+        return optimize.max_sharpe_or_safest(mu, cov, rate)
 
     return strategy
 

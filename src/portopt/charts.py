@@ -10,6 +10,9 @@ import plotly.graph_objects as go
 from portopt import metrics, optimize
 from portopt.backtest import Result
 
+FIRST, SECOND = "#257de0", "#f47230"  # a pair that colour-blind readers can tell apart
+GAIN, LOSS, NEUTRAL = "#257de0", "#dc3c3d", "#9c9c9c"
+
 
 def weights_chart(weights: pd.Series) -> go.Figure:
     figure = px.bar(x=weights.index, y=weights.to_numpy(), labels={"x": "Asset", "y": "Weight"})
@@ -90,4 +93,117 @@ def distribution_chart(values: np.ndarray, initial: float, var: float, cvar: flo
         annotation_position="top left",
     )
     figure.update_layout(showlegend=False, yaxis_title="Simulations")
+    return figure
+
+
+def _paired_bars(first: pd.Series, second: pd.Series, names: tuple[str, str]) -> go.Figure:
+    """Two horizontal bars per holding, largest first."""
+    order = first.sort_values().index
+    figure = go.Figure()
+    # Drawn bottom to top, so the second series goes in first to appear underneath.
+    for series, name, colour in ((second, names[1], SECOND), (first, names[0], FIRST)):
+        figure.add_bar(
+            y=list(order),
+            x=series[order],
+            name=name,
+            orientation="h",
+            marker_color=colour,
+            text=[f"{abs(value) if abs(value) < 0.005 else value:.0%}" for value in series[order]],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate=f"%{{y}}<br>{name}: %{{x:.1%}}<extra></extra>",
+        )
+    figure.update_layout(
+        height=90 + 46 * len(order),
+        bargap=0.3,
+        bargroupgap=0.08,
+        margin={"l": 0, "r": 40, "t": 30, "b": 0},
+        legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "traceorder": "reversed"},
+    )
+    figure.update_xaxes(visible=False)
+    return figure
+
+
+def exposure_chart(weights: pd.Series, risk: pd.Series) -> go.Figure:
+    return _paired_bars(weights, risk, ("Share of money", "Share of risk"))
+
+
+def change_chart(now: pd.Series, after: pd.Series) -> go.Figure:
+    return _paired_bars(now, after, ("Now", "After"))
+
+
+def comparison_chart(lines: Mapping[str, pd.Series]) -> go.Figure:
+    """Each line restarted at 100 on the first day they share."""
+    frame = pd.DataFrame(dict(lines)).dropna()
+    frame = frame / frame.iloc[0] * 100
+    figure = go.Figure()
+    for name, colour in zip(frame.columns, (FIRST, NEUTRAL), strict=False):
+        figure.add_scatter(
+            x=frame.index,
+            y=frame[name],
+            name=name,
+            mode="lines",
+            line={"color": colour, "width": 2},
+            hovertemplate="%{y:.0f}",
+        )
+    figure.update_layout(
+        hovermode="x unified",
+        height=340,
+        margin={"l": 0, "r": 0, "t": 30, "b": 0},
+        yaxis_title="Start = 100",
+        legend={"orientation": "h", "y": 1.02, "yanchor": "bottom"},
+    )
+    return figure
+
+
+def shock_chart(changes: pd.Series, text: list[str]) -> go.Figure:
+    order = changes.sort_values(ascending=False)
+    labels = dict(zip(changes.index, text, strict=True))
+    figure = go.Figure(
+        go.Bar(
+            y=list(order.index),
+            x=order,
+            orientation="h",
+            marker_color=[GAIN if value >= 0 else LOSS for value in order],
+            text=[labels[name] for name in order.index],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="%{y}: %{text}<extra></extra>",
+        )
+    )
+    reach = float(order.abs().max()) or 1.0
+    figure.update_xaxes(
+        visible=False, range=[min(order.min(), 0) - 0.2 * reach, max(order.max(), 0) + 0.2 * reach]
+    )
+    figure.update_layout(
+        height=60 + 36 * len(order), bargap=0.35, margin={"l": 0, "r": 0, "t": 10, "b": 0}
+    )
+    return figure
+
+
+def correlation_chart(returns: pd.DataFrame) -> go.Figure:
+    """Lower triangle only: the other half would repeat it."""
+    table = returns.corr()
+    shown = table.where(np.tril(np.ones(table.shape, dtype=bool), -1)).iloc[1:, :-1]
+    figure = go.Figure(
+        go.Heatmap(
+            z=shown,
+            x=list(shown.columns),
+            y=list(shown.index),
+            zmin=-1,
+            zmax=1,
+            colorscale=[[0, SECOND], [0.5, "#efefef"], [1, FIRST]],
+            text=shown.map(lambda v: "" if pd.isna(v) else f"{v:.2f}"),
+            texttemplate="%{text}",
+            textfont={"color": "#191919"},
+            xgap=2,
+            ygap=2,
+            hoverongaps=False,
+            hovertemplate="%{y} and %{x}: %{z:.2f}<extra></extra>",
+            showscale=False,
+        )
+    )
+    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_xaxes(showgrid=False)
+    figure.update_layout(height=110 + 38 * len(shown), margin={"l": 0, "r": 0, "t": 10, "b": 0})
     return figure

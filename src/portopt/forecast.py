@@ -63,7 +63,7 @@ def ml_strategy(factory: Callable) -> Strategy:
     def strategy(returns: pd.DataFrame, rate: float) -> pd.Series:
         mu = predict_returns(returns, factory)
         cov = estimators.ledoit_wolf_covariance(returns)
-        return optimize.max_sharpe(mu, cov, rate)
+        return optimize.max_sharpe_or_safest(mu, cov, rate)
 
     return strategy
 

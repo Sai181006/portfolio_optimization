@@ -103,3 +103,14 @@ def test_solver_retries_before_failing(returns, monkeypatch):
     monkeypatch.setattr(optimize, "minimize", stalls_once)
     optimize.min_variance(estimators.sample_covariance(returns))
     assert len(calls) == 2
+
+
+def test_max_sharpe_refuses_when_cash_is_better():
+    # The old answer was 100% in the riskiest asset.
+    mu = pd.Series([0.01, 0.02], index=["A", "B"])
+    cov = pd.DataFrame([[0.01, 0.0], [0.0, 0.09]], index=mu.index, columns=mu.index)
+    with pytest.raises(ValueError, match="risk-free"):
+        optimize.max_sharpe(mu, cov, 0.05)
+    # Strategies have to hold something, so they take the calmest mix instead.
+    safest = optimize.max_sharpe_or_safest(mu, cov, 0.05)
+    pd.testing.assert_series_equal(safest, optimize.min_variance(cov))

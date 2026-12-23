@@ -1,6 +1,7 @@
 """Web API: uv run uvicorn portopt.api:app
 
-Prices are fetched by ticker, or sent in the request so nothing is downloaded.
+Prices are fetched by ticker, or sent in the request so nothing is downloaded. The
+check-up and rebalance endpoints call the same functions as the web app.
 """
 
 import datetime
@@ -10,7 +11,19 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from portopt import data, estimators, optimize, report
+from portopt import (
+    checkup,
+    data,
+    decision,
+    estimators,
+    exposure,
+    optimize,
+    portfolio,
+    rates,
+    report,
+)
+from portopt import rebalance as trading
+from portopt.holdings import MAX_HOLDINGS, Lot
 from portopt.strategies import BASELINE, STRATEGIES
 
 DISCLAIMER = "For education only. Not investment advice."
@@ -135,5 +148,103 @@ def run_backtest(request: BacktestRequest) -> dict:
         "metrics": study.metrics.to_dict(orient="index"),
         "verdict": verdict.to_dict(orient="index"),
         "data": origin,
+        "note": DISCLAIMER,
+    }
+
+
+class Holding(BaseModel):
+    ticker: Annotated[str, Field(min_length=1, max_length=20)]
+    quantity: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    average_cost: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
+    bought_on: datetime.date | None = None
+
+
+class PortfolioRequest(BaseModel):
+    holdings: Annotated[list[Holding], Field(min_length=1, max_length=4 * MAX_HOLDINGS)]
+    currency: Literal["INR", "USD"] = "INR"
+    benchmark: str | None = None
+    start: datetime.date = datetime.date(2018, 1, 1)
+
+
+class RebalanceRequest(PortfolioRequest):
+    target: str = "Risk parity"
+    new_money: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0.0
+    sell: bool = True
+    largest_holding: Annotated[float, Field(gt=0, le=1)] = 0.35
+
+
+def held(request: PortfolioRequest) -> portfolio.Portfolio:
+    lots = [
+        Lot(h.ticker.strip().upper(), h.quantity, h.average_cost, h.bought_on)
+        for h in request.holdings
+    ]
+    return portfolio.build(lots, request.currency, request.benchmark, request.start)
+
+
+def described(found: portfolio.Portfolio) -> dict:
+    return {
+        "source": found.source,
+        "last_date": found.today.isoformat(),
+        "stale": found.stale,
+        "notes": list(found.notes),
+    }
+
+
+@app.post("/checkup")
+def check_portfolio(request: PortfolioRequest) -> dict:
+    """What the holdings are worth, where their risk is, and what stands out."""
+    try:
+        found = held(request)
+        table = found.positions()
+        table["Risk share"] = exposure.risk_shares(found.returns, found.weights)
+        findings = checkup.check(found)
+    except (ValueError, OSError) as error:
+        raise HTTPException(422, str(error)) from error
+    return {
+        "value": found.total,
+        "currency": found.base,
+        "yearly_return": found.yearly_return(),
+        "holdings": table.astype(object).where(table.notna(), None).to_dict(orient="index"),
+        "findings": [
+            {"level": f.level.name.lower(), "title": f.title, "detail": f.detail} for f in findings
+        ],
+        "data": described(found),
+        "note": DISCLAIMER,
+    }
+
+
+@app.post("/rebalance")
+def rebalance_portfolio(request: RebalanceRequest) -> dict:
+    """Trades toward a target, their cost, and whether the evidence supports them."""
+    if request.target not in STRATEGIES:
+        raise HTTPException(422, f"Unknown target. Choose from: {', '.join(STRATEGIES)}")
+    india = request.currency == "INR"
+    costs = trading.INDIA_COSTS if india else trading.Costs()
+    rate = rates.default_rate(request.currency)[0]
+    try:
+        found = held(request)
+        limit = request.largest_holding
+        trades = trading.plan(
+            found,
+            decision.target_weights(found, request.target, rate, limit),
+            request.new_money,
+            request.sell,
+            costs=costs,
+            tax=trading.INDIA_TAX if india else None,
+        )
+        study = decision.compare(found, rate, limit, costs.buy_bps)
+        verdict = decision.judge(found, trades, study, request.target)
+    except (ValueError, RuntimeError, OSError) as error:
+        raise HTTPException(422, str(error)) from error
+    return {
+        "worth_it": verdict.supported,
+        "headline": verdict.headline,
+        "reasons": list(verdict.reasons),
+        "trades": trades.trades.rename_axis("Ticker").reset_index().to_dict(orient="records"),
+        "fees": trades.fees,
+        "tax_estimate": trades.tax if india else None,
+        "cash_left": trades.cash_left,
+        "notes": list(trades.notes),
+        "data": described(found),
         "note": DISCLAIMER,
     }

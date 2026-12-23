@@ -1,0 +1,97 @@
+"""State and helpers shared by the pages."""
+
+import datetime
+
+import streamlit as st
+
+from portopt import portfolio, rates
+from portopt.currency import money
+from portopt.holdings import Lot
+from portopt.portfolio import BENCHMARKS, Portfolio
+
+LOTS = "lots"
+
+
+@st.cache_data(ttl=3600)
+def cash_rate(base: str) -> tuple[float, str]:
+    return rates.default_rate(base)
+
+
+# Short, so a provider that recovers is noticed. Downloads themselves are saved on disk.
+@st.cache_data(ttl=300, show_spinner="Loading prices...")
+def _build(lots: tuple[Lot, ...], base: str, benchmark: str, start: datetime.date) -> Portfolio:
+    return portfolio.build(lots, base, benchmark or None, start)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _demo() -> Portfolio:
+    return portfolio.demo()
+
+
+def is_demo() -> bool:
+    return LOTS not in st.session_state
+
+
+def sidebar() -> None:
+    with st.sidebar:
+        st.markdown("### Settings")
+        if is_demo():
+            st.caption("The demo portfolio is in rupees. These apply to your own holdings.")
+        base = st.selectbox("Currency", list(BENCHMARKS), key="base", disabled=is_demo())
+        st.text_input(
+            "Compare with",
+            placeholder=BENCHMARKS[base],
+            key="benchmark",
+            disabled=is_demo(),
+            help="Any Yahoo Finance ticker. An index fund is fairer than an index, because its "
+            "price includes dividends.",
+        )
+        st.date_input(
+            "Use prices since",
+            datetime.date(2018, 1, 1),
+            max_value=datetime.date.today() - datetime.timedelta(days=180),
+            key="start",
+            disabled=is_demo(),
+        )
+        default, source = cash_rate(base)
+        st.number_input(
+            "Return on cash (%)",
+            0.0,
+            20.0,
+            round(default * 100, 2),
+            0.25,
+            key=f"rate_{base}",
+            help=f"What safe money earns in a year. Default: {source}.",
+        )
+
+
+def rate() -> float:
+    return st.session_state[f"rate_{st.session_state['base']}"] / 100
+
+
+def load() -> Portfolio:
+    """The current portfolio, or an explanation and a stop."""
+    if is_demo():
+        left, right = st.columns([4, 1], vertical_alignment="center")
+        left.info("You are looking at a made-up portfolio with made-up prices.", icon="🧪")
+        with right:
+            st.page_link("views/holdings.py", label="Use my holdings", icon=":material/edit_note:")
+        return _demo()
+    state = st.session_state
+    try:
+        found = _build(
+            state[LOTS], state["base"], state["benchmark"].strip().upper(), state["start"]
+        )
+    except (ValueError, OSError) as error:
+        st.error(str(error))
+        st.page_link("views/holdings.py", label="Check my holdings", icon=":material/edit_note:")
+        st.stop()
+    st.caption(f"Prices: {found.source}")
+    for note in found.notes:
+        (st.warning if found.stale else st.caption)(note)
+    return found
+
+
+def cash(amount: float, held: Portfolio) -> str:
+    # A dollar sign would start a formula in Streamlit text.
+    return money(amount, held.base).replace("$", "\\$")

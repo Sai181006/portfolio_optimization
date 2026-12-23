@@ -21,7 +21,7 @@ def rolling_weights(
     for end in range(window, len(returns) + 1, step):
         sample = returns.iloc[end - window : end]
         mu, cov = estimators.estimate(sample, return_method, cov_method, risk_free_rate)
-        rows[sample.index[-1]] = optimize.max_sharpe(mu, cov, risk_free_rate, 0.0, max_weight)
+        rows[sample.index[-1]] = optimize.max_sharpe_or_safest(mu, cov, risk_free_rate, max_weight)
     return pd.DataFrame(rows).T
 
 

@@ -4,6 +4,11 @@ Data from 2010-01-01 to 2026-11-01. Weights are estimated on the previous 504 tr
 rebalanced monthly, and charged 10 basis points per unit traded. Sharpe ratios are in
 excess of the 3-month US Treasury bill. This is not investment advice.
 
+> These figures were produced before a fix to the two Max Sharpe strategies. When no asset
+> was expected to beat cash they used to pick the most volatile one; they now hold the
+> lowest risk mix. Run `uv run python scripts/run_study.py` to refresh the tables. The
+> verdicts for the other strategies do not depend on this.
+
 ## How to read the verdict
 
 - **Better**: higher Sharpe than equal weight, adjusted p-value below 0.05, and still

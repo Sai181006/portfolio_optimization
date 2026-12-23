@@ -9,7 +9,7 @@ import pandas as pd
 from matplotlib.figure import Figure
 
 from portopt import backtest, metrics, rates, risk, scenarios, verdict
-from portopt.strategies import Strategy
+from portopt.strategies import BASELINE, Strategy
 
 PERCENT = (
     "Breach rate",
@@ -45,6 +45,7 @@ def run_study(
     risk_free: pd.Series,
     strategies: Mapping[str, Strategy] | None = None,
     samples: int = 2000,
+    baseline: str = BASELINE,
     **settings,
 ) -> Study:
     results = backtest.run_all(returns, strategies, rates=risk_free, **settings)
@@ -52,8 +53,8 @@ def run_study(
         {name: metrics.summary(r.returns, risk_free) for name, r in results.items()},
         orient="index",
     ).sort_values("Sharpe", ascending=False)
-    judged = verdict.evaluate(results, risk_free, samples=samples)
-    return Study(results, table, judged, verdict.conclusion(judged))
+    judged = verdict.evaluate(results, risk_free, baseline, samples=samples)
+    return Study(results, table, judged, verdict.conclusion(judged, baseline))
 
 
 def add_benchmarks(
