@@ -42,7 +42,8 @@ def wrong_prices(prices: pd.Series) -> pd.Series:
     19 December 2019 and recovered two days later. A real crash does not undo itself.
     """
     known = prices[prices > 0].dropna()
-    values, wrong, i = known.to_numpy(), [], 1
+    values, i = known.to_numpy(), 1
+    wrong: list[int] = []
     while i < len(values):
         before, step = values[i - 1], values[i] / values[i - 1]
         if step > WRONG_FACTOR or step < 1 / WRONG_FACTOR:
@@ -63,7 +64,7 @@ def _repair(prices: pd.DataFrame) -> pd.DataFrame:
     # Only on days when most holdings traded. Otherwise one asset that trades at weekends
     # would add days on which every share seems to stand still.
     traded = prices.notna().mean(axis=1) > 0.5
-    return fixed.ffill(limit=FILL_DAYS)[traded | prices.notna().all(axis=1)]
+    return fixed.ffill(limit=FILL_DAYS)[traded]
 
 
 def repair_notes(raw: pd.DataFrame, tickers: Sequence[str]) -> list[str]:
@@ -80,9 +81,8 @@ def repair_notes(raw: pd.DataFrame, tickers: Sequence[str]) -> list[str]:
         last = cleaned.index[-1]
         late = [t for t in tickers if pd.isna(raw.loc[last, t])]
         if late:
-            notes.append(
-                f"No price yet for {', '.join(late)} on {last:%d %b %Y}: using the last one."
-            )
+            names = ", ".join(late)
+            notes.append(f"No price for {names} on {last:%d %b %Y}: the one before is used.")
     return notes
 
 
@@ -219,7 +219,8 @@ def _last_saved(tickers: Sequence[str], start: str, end: str) -> PriceData | Non
         except ValueError:
             continue
         stale = saved.end < end or not saved.complete
-        return PriceData(prices, saved.source, saved.fetched_at, stale)
+        notes = tuple(repair_notes(raw, tickers))
+        return PriceData(prices, saved.source, saved.fetched_at, stale, notes)
     return None
 
 
@@ -284,7 +285,7 @@ def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool =
         last = _last_saved(tickers, start, end)
         if last:
             telemetry.price_requests.labels("old").inc()
-            notes = quality_notes(last.prices)
+            notes = [*last.notes, *quality_notes(last.prices)]
             if last.stale:
                 notes.insert(
                     0,
