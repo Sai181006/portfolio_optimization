@@ -85,9 +85,7 @@ def _call(method: str, path: str, **options) -> object:
     if not reply.ok or not isinstance(body, dict) or "data" not in body:
         logger.warning("Zerodha %s answered %s", path, reply.status_code)
         if reply.status_code in (400, 403):
-            raise BrokerError(
-                "Zerodha refused the login. Check the API key and secret."
-            )
+            raise BrokerError("Zerodha refused the login. Check the API key and secret.")
         if reply.status_code == 429:
             raise BrokerError("Zerodha is receiving too many requests. Wait a minute and retry.")
         raise BrokerError(f"Zerodha answered with an error ({reply.status_code}). Try again later.")
