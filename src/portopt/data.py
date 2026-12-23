@@ -20,6 +20,8 @@ CACHE_SECONDS = 86_400
 JUMP = 0.25
 MAX_GAP_DAYS = 7
 AGREEMENT = 0.001
+FILL_DAYS = 5  # how long the last known price may stand in for a missing one
+WRONG_FACTOR = 3  # a price this many times too high or low, that soon returns, is an error
 CACHE_DIR = Path(os.environ.get("PORTOPT_CACHE", ".cache"))
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,57 @@ def parse_tickers(text: str) -> list[str]:
     return tickers
 
 
+def wrong_prices(prices: pd.Series) -> pd.Series:
+    """The prices that jump to another level and are back within a few days.
+
+    Yahoo sometimes applies a split to a couple of days only: GOLDBEES.NS fell 99% on
+    19 December 2019 and recovered two days later. A real crash does not undo itself.
+    """
+    known = prices[prices > 0].dropna()
+    values, wrong, i = known.to_numpy(), [], 1
+    while i < len(values):
+        before, step = values[i - 1], values[i] / values[i - 1]
+        if step > WRONG_FACTOR or step < 1 / WRONG_FACTOR:
+            for back in range(i + 1, min(i + 1 + FILL_DAYS, len(values))):
+                if abs(values[back] / before - 1) < JUMP:
+                    wrong += range(i, back)
+                    i = back
+                    break
+        i += 1
+    return known.iloc[wrong]
+
+
+def _repair(prices: pd.DataFrame) -> pd.DataFrame:
+    """Drop wrong prices and use the last known price where a few days are missing."""
+    fixed = prices.copy()
+    for ticker in prices.columns:
+        fixed.loc[wrong_prices(prices[ticker]).index, ticker] = float("nan")
+    # Only on days when most holdings traded. Otherwise one asset that trades at weekends
+    # would add days on which every share seems to stand still.
+    traded = prices.notna().mean(axis=1) > 0.5
+    return fixed.ffill(limit=FILL_DAYS)[traded | prices.notna().all(axis=1)]
+
+
+def repair_notes(raw: pd.DataFrame, tickers: Sequence[str]) -> list[str]:
+    """What clean_prices() changed, for the user to see."""
+    raw, notes = raw[list(tickers)].sort_index(), []
+    for ticker in tickers:
+        wrong = wrong_prices(raw[ticker])
+        if len(wrong):
+            days = ", ".join(f"{day:%Y-%m-%d}" for day in wrong.index[:3])
+            more = f" and {len(wrong) - 3} more" if len(wrong) > 3 else ""
+            notes.append(f"Ignored prices for {ticker} that cannot be right: {days}{more}.")
+    cleaned = _repair(raw).dropna()
+    if len(cleaned):
+        last = cleaned.index[-1]
+        late = [t for t in tickers if pd.isna(raw.loc[last, t])]
+        if late:
+            notes.append(
+                f"No price yet for {', '.join(late)} on {last:%d %b %Y}: using the last one."
+            )
+    return notes
+
+
 def clean_prices(prices: pd.DataFrame, tickers: Sequence[str]) -> pd.DataFrame:
     """Validate prices and return the common history in the requested ticker order."""
     missing = [t for t in tickers if t not in prices.columns or prices[t].dropna().empty]
@@ -40,7 +93,7 @@ def clean_prices(prices: pd.DataFrame, tickers: Sequence[str]) -> pd.DataFrame:
         raise ValueError(f"No price data for: {', '.join(missing)}")
 
     prices = prices[list(tickers)].sort_index()
-    common = prices.dropna()
+    common = _repair(prices).dropna()
     if len(common) < MIN_OBSERVATIONS:
         counts = ", ".join(f"{t}: {prices[t].count()}" for t in tickers)
         raise ValueError(
@@ -171,7 +224,7 @@ def _last_saved(tickers: Sequence[str], start: str, end: str) -> PriceData | Non
 
 
 def quality_notes(prices: pd.DataFrame) -> list[str]:
-    """Things in the data a person should check. Nothing is corrected or removed."""
+    """Things in the data a person should check. These are left as they are."""
     notes = []
     moves = calculate_returns(prices)
     for ticker in prices.columns:
@@ -198,7 +251,10 @@ def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool =
             prices = clean_prices(raw, tickers)
             telemetry.price_requests.labels("cache").inc()
             return PriceData(
-                prices, saved.source, saved.fetched_at, notes=tuple(quality_notes(prices))
+                prices,
+                saved.source,
+                saved.fetched_at,
+                notes=tuple(repair_notes(raw, tickers) + quality_notes(prices)),
             )
 
     problems: list[str] = []
@@ -217,7 +273,7 @@ def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool =
         if use_cache:
             _save(raw, tickers, start, end, source.label)
         telemetry.price_requests.labels(source.label).inc()
-        notes = quality_notes(prices)
+        notes = repair_notes(raw, tickers) + quality_notes(prices)
         if problems:
             notes.insert(0, f"Used {source.label} because {'; '.join(problems)}.")
         return PriceData(prices, source.label, datetime.now(UTC), notes=tuple(notes))

@@ -1,10 +1,29 @@
-import yfinance as yf, pandas as pd
-from datetime import date
-from portopt import sources, sample, currency
-names=list(dict.fromkeys(n for n,_,_ in sample.PAPER))+["AAPL","NIFTYBEES.NS","USDINR=X","TCS.NS","^NSEI"]
-for n in names:
-    h=yf.Ticker(n).history(start="2026-12-10",end=date.today().isoformat(),auto_adjust=True)["Close"]
-    print("RAW",n,[(f"{d:%d}",None if v!=v else round(v,2)) for d,v in h.items()])
-for n in ("GOLDBEES.NS","NIFTYBEES.NS"):
-    h=yf.Ticker(n).history(start="2019-12-12",end="2020-01-03",auto_adjust=False); print("RAW19",n,[(f"{d:%m-%d}",round(v,3)) for d,v in h["Close"].items()], h["Stock Splits"][h["Stock Splits"]!=0].to_dict())
-    r=yf.Ticker(n).history(start="2019-12-12",end="2020-01-03",auto_adjust=True,repair=True)["Close"] if False else None
+import portopt.data as d
+from portopt import decision, exposure, portfolio, sample
+
+lots = sample.paper_lots(d.fetch_prices)
+
+
+def show(tag):
+    h = portfolio.build(lots, "INR")
+    v = decision.compare(h, 0.06, 0.35, 12).verdict
+    print(
+        "RAW",
+        tag,
+        h.today,
+        round(h.total),
+        "vol",
+        round(exposure.volatility(h.returns, h.weights), 4),
+        "GOLD vol",
+        round(h.returns["GOLDBEES.NS"].std() * 252**0.5, 3),
+        "bench vol",
+        round(h.benchmark_returns.std() * 252**0.5, 3),
+    )
+    print("RAW", v[["Sharpe", "Verdict"]].to_dict())
+    print("RAW notes", h.notes)
+
+
+show("new")
+d._repair = lambda p: p
+d.repair_notes = lambda r, t: []
+show("old")

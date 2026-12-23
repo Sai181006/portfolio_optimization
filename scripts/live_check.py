@@ -38,6 +38,7 @@ def main() -> None:
         "## Live check on a pretend portfolio",
         f"{held.source}. {len(held.returns)} days of shared history.",
         f"Value {money(held.total, 'INR')}. {TARGET}: {verdict.headline}",
+        *(f"- {reason}" for reason in verdict.reasons),
         "",
         "| Holding | Price (INR) | Weight |",
         "|---|---|---|",

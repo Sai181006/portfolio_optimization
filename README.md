@@ -227,7 +227,10 @@ flowchart LR
 - One provider supplies every ticker, so differently adjusted series are never mixed
 - A provider that fails three times in a row is skipped for five minutes
 - A misspelled ticker is reported as an error, not treated as an outage
-- Daily moves above 25% and gaps longer than a week are pointed out, never corrected
+- If a holding misses up to five days, its last known price is used, and the app says so when that
+  affects the latest day
+- A price at least three times too high or low that is back within five days is ignored, and named
+- Other daily moves above 25%, and gaps longer than a week, are pointed out and left as they are
 - The app, API and command line all say which source was used and how old the prices are
 
 Tiingo is optional. Set `TIINGO_API_KEY` to a free key to switch it on. It covers US tickers
