@@ -9,6 +9,7 @@ import time
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from threadpoolctl import threadpool_limits
 
 from portopt import decision, jobs, portfolio, telemetry
 from portopt.api import app
@@ -120,7 +121,9 @@ def test_worker_processes_give_the_same_answer_and_survive_a_crash():
     try:
         assert runner.run(Work("pid", os.getpid, ())) != os.getpid()
         found = runner.run(work)
-        pd.testing.assert_frame_equal(found.verdict, decision.compare(held, 0.06, 0.35, 12).verdict)
+        with threadpool_limits(1):  # as in a worker: rounding depends on the number of cores
+            direct = decision.compare(held, 0.06, 0.35, 12)
+        pd.testing.assert_frame_equal(found.verdict, direct.verdict)
         with pytest.raises(Unavailable, match="interrupted"):
             runner.run(Work("crash", os._exit, (1,)))
         assert runner.run(Work("after", abs, (-3,))) == 3

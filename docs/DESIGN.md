@@ -99,13 +99,15 @@ prices came from, without tickers. A log line does name a ticker when no provide
 - Risk shares add up to 100%
 - A foreign share that does not move still gains when its currency does
 - Every page keeps working when all price sources are off
-- A worker gives exactly the same answer as a direct call
+- A worker gives the same answer as a direct call on one core
 - Identical work runs once, a crashed worker is replaced, and none outlives the app
 
 ## Known limits
 
 - Jobs and shared results live in one process. With `uvicorn --workers 2`, a job started in one
   process cannot be read from the other, and a restart forgets them
+- Rounding depends on how many cores the maths libraries use. On the demo this moved one Sharpe
+  ratio by 0.001 and no verdict. Workers always use one core, so their results are repeatable
 - Each worker uses about 225 MB. `PORTOPT_WORKERS=0` uses a thread instead on small machines
 - One process and an on-disk cache. Several servers would need a shared cache, and the pause
   after repeated provider failures is counted separately in each process
