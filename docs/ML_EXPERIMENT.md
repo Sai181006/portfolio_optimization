@@ -21,10 +21,10 @@ Zero or below means the model adds nothing.
 
 | Strategy | Sharpe | Deflated Sharpe | Turnover | Sharpe difference | Low 95% | High 95% | p | Difference at high cost | Years ahead | Adjusted p | Verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Equal weight | 0.46 | 87.1% | 14.9% | - | - | - | - | - | - | - | Baseline |
-| Max Sharpe (shrunk) | 0.37 | 79.4% | 129.6% | -0.09 | -0.57 | 0.38 | 0.718 | -0.17 | 9/14 | 0.842 | Not proven |
-| ML boosting | 0.28 | 69.2% | 745.9% | -0.17 | -0.60 | 0.23 | 0.421 | -0.63 | 7/14 | 0.842 | Not proven |
-| ML ridge | 0.13 | 46.8% | 628.9% | -0.33 | -0.70 | 0.04 | 0.076 | -0.65 | 4/14 | 0.229 | Not proven |
+| Equal weight | 0.46 | 85.3% | 14.9% | - | - | - | - | - | - | - | Baseline |
+| Max Sharpe (shrunk) | 0.38 | 78.0% | 135.3% | -0.08 | -0.56 | 0.39 | 0.748 | -0.16 | 9/14 | 0.883 | Not proven |
+| ML boosting | 0.29 | 67.6% | 711.2% | -0.16 | -0.58 | 0.24 | 0.441 | -0.61 | 6/14 | 0.883 | Not proven |
+| ML ridge | 0.08 | 37.0% | 611.8% | -0.38 | -0.71 | -0.02 | 0.038 | -0.72 | 3/14 | 0.114 | Not proven |
 
 ## US sector ETFs
 
@@ -33,14 +33,14 @@ Zero or below means the model adds nothing.
 | Model | R squared vs historical mean | Rank correlation | Periods |
 |---|---|---|---|
 | ML ridge | -0.157 | -0.000 | 165 |
-| ML boosting | -0.056 | 0.023 | 165 |
+| ML boosting | -0.056 | 0.024 | 165 |
 
 | Strategy | Sharpe | Deflated Sharpe | Turnover | Sharpe difference | Low 95% | High 95% | p | Difference at high cost | Years ahead | Adjusted p | Verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Equal weight | 0.75 | 98.6% | 14.6% | - | - | - | - | - | - | - | Baseline |
-| Max Sharpe (shrunk) | 0.59 | 94.7% | 202.2% | -0.16 | -0.43 | 0.09 | 0.222 | -0.26 | 6/14 | 0.222 | Not proven |
-| ML boosting | 0.46 | 87.3% | 794.6% | -0.29 | -0.63 | -0.01 | 0.062 | -0.60 | 3/14 | 0.187 | Not proven |
-| ML ridge | 0.45 | 86.7% | 623.0% | -0.30 | -0.66 | 0.01 | 0.080 | -0.52 | 5/14 | 0.187 | Not proven |
+| Equal weight | 0.75 | 98.7% | 14.6% | - | - | - | - | - | - | - | Baseline |
+| Max Sharpe (shrunk) | 0.59 | 95.0% | 202.2% | -0.16 | -0.43 | 0.09 | 0.222 | -0.26 | 6/14 | 0.249 | Not proven |
+| ML ridge | 0.49 | 90.4% | 640.8% | -0.25 | -0.62 | 0.06 | 0.124 | -0.49 | 4/14 | 0.249 | Not proven |
+| ML boosting | 0.45 | 87.2% | 800.8% | -0.30 | -0.64 | -0.02 | 0.058 | -0.61 | 3/14 | 0.175 | Not proven |
 
 ## Large US stocks
 
@@ -49,11 +49,11 @@ Zero or below means the model adds nothing.
 | Model | R squared vs historical mean | Rank correlation | Periods |
 |---|---|---|---|
 | ML ridge | -0.046 | 0.029 | 165 |
-| ML boosting | -0.074 | -0.033 | 165 |
+| ML boosting | -0.074 | -0.032 | 165 |
 
 | Strategy | Sharpe | Deflated Sharpe | Turnover | Sharpe difference | Low 95% | High 95% | p | Difference at high cost | Years ahead | Adjusted p | Verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Equal weight | 1.08 | 99.8% | 22.8% | - | - | - | - | - | - | - | Baseline |
-| Max Sharpe (shrunk) | 0.81 | 97.4% | 130.0% | -0.27 | -0.55 | -0.03 | 0.045 | -0.32 | 4/14 | 0.072 | Not proven |
-| ML boosting | 0.71 | 93.8% | 661.4% | -0.37 | -0.71 | -0.03 | 0.036 | -0.63 | 2/14 | 0.072 | Not proven |
+| Max Sharpe (shrunk) | 0.81 | 97.4% | 130.0% | -0.27 | -0.55 | -0.03 | 0.045 | -0.32 | 4/14 | 0.074 | Not proven |
+| ML boosting | 0.71 | 93.9% | 661.0% | -0.37 | -0.71 | -0.02 | 0.037 | -0.63 | 2/14 | 0.074 | Not proven |
 | ML ridge | 0.41 | 67.5% | 531.3% | -0.67 | -1.04 | -0.35 | 0.002 | -0.87 | 2/14 | 0.006 | Worse |

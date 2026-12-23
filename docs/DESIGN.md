@@ -90,6 +90,14 @@ long silent wait would only make people press the button again.
 extra to run or pay for. Several web servers would need a shared queue. That change would stay
 inside `jobs.py`.
 
+**Lower risk has to be shown twice.** The estimate for the exact trades uses the same prices the
+target was built from, so it flatters the target. The walk-forward figure uses only later prices,
+but describes the full target. "Worth it for lower risk" needs both to fall by a tenth.
+
+**The look is set in one file.** Colours, type and spacing are in `.streamlit/config.toml`, with
+almost no custom CSS to break on an upgrade. The font (Anek Latin, SIL Open Font License) is
+served by the app, so opening it tells no font service about the visitor.
+
 **The broker connection reads once and leaves.** Zerodha's token could also place orders, so it
 is used for one request and then cancelled, even if that request fails. It is never saved or
 logged. Each login carries a random value that is accepted once, so a link made by someone else

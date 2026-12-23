@@ -4,11 +4,6 @@ Data from 2010-01-01 to 2026-11-01. Weights are estimated on the previous 504 tr
 rebalanced monthly, and charged 10 basis points per unit traded. Sharpe ratios are in
 excess of the 3-month US Treasury bill. This is not investment advice.
 
-> These figures were produced before a fix to the two Max Sharpe strategies. When no asset
-> was expected to beat cash they used to pick the most volatile one; they now hold the
-> lowest risk mix. Run `uv run python scripts/run_study.py` to refresh the tables. The
-> verdicts for the other strategies do not depend on this.
-
 ## How to read the verdict
 
 - **Better**: higher Sharpe than equal weight, adjusted p-value below 0.05, and still
@@ -30,7 +25,7 @@ Assets: SPY, EFA, EEM, TLT, IEF, GLD, VNQ, DBC. Test period starts 2012-01-04.
 
 | Strategy | CAGR | Volatility | Sharpe | Sortino | Max drawdown | Calmar | Daily CVaR 95% |
 |---|---|---|---|---|---|---|---|
-| Max Sharpe (shrunk) | 7.0% | 11.1% | 0.52 | 0.71 | -27.0% | 0.26 | 1.8% |
+| Max Sharpe (shrunk) | 6.7% | 10.6% | 0.50 | 0.69 | -27.2% | 0.25 | 1.7% |
 | Max Sharpe (sample) | 7.0% | 11.3% | 0.50 | 0.68 | -26.7% | 0.26 | 1.8% |
 | Equal weight | 6.2% | 9.6% | 0.50 | 0.69 | -20.7% | 0.30 | 1.4% |
 | Risk parity | 4.7% | 7.4% | 0.43 | 0.60 | -20.3% | 0.23 | 1.1% |
@@ -42,13 +37,13 @@ Assets: SPY, EFA, EEM, TLT, IEF, GLD, VNQ, DBC. Test period starts 2012-01-04.
 
 | Strategy | Sharpe | Deflated Sharpe | Turnover | Sharpe difference | Low 95% | High 95% | p | Difference at high cost | Years ahead | Adjusted p | Verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Max Sharpe (shrunk) | 0.52 | 92.9% | 137.4% | 0.02 | -0.49 | 0.48 | 0.944 | -0.07 | 10/15 | 1.000 | Not proven |
-| Max Sharpe (sample) | 0.50 | 92.1% | 156.4% | 0.00 | -0.51 | 0.45 | 0.993 | -0.10 | 10/15 | 1.000 | Not proven |
-| Equal weight | 0.50 | 91.9% | 14.9% | - | - | - | - | - | - | - | Baseline |
-| Risk parity | 0.43 | 87.5% | 16.6% | -0.07 | -0.24 | 0.10 | 0.429 | -0.07 | 6/15 | 1.000 | Not proven |
-| Minimum variance | 0.39 | 83.6% | 18.6% | -0.11 | -0.44 | 0.20 | 0.500 | -0.13 | 8/15 | 1.000 | Not proven |
-| Hierarchical risk parity | 0.30 | 74.4% | 20.2% | -0.20 | -0.52 | 0.11 | 0.210 | -0.21 | 3/15 | 1.000 | Not proven |
-| Minimum CVaR | 0.30 | 73.8% | 30.2% | -0.20 | -0.58 | 0.14 | 0.280 | -0.24 | 7/15 | 1.000 | Not proven |
+| Max Sharpe (shrunk) | 0.50 | 92.4% | 143.8% | 0.01 | -0.48 | 0.46 | 0.980 | -0.09 | 10/15 | 1.000 | Not proven |
+| Max Sharpe (sample) | 0.50 | 92.2% | 156.4% | 0.00 | -0.51 | 0.45 | 0.993 | -0.10 | 10/15 | 1.000 | Not proven |
+| Equal weight | 0.50 | 92.1% | 14.9% | - | - | - | - | - | - | - | Baseline |
+| Risk parity | 0.43 | 87.7% | 16.6% | -0.07 | -0.24 | 0.10 | 0.429 | -0.07 | 6/15 | 1.000 | Not proven |
+| Minimum variance | 0.39 | 83.9% | 18.6% | -0.11 | -0.44 | 0.20 | 0.500 | -0.13 | 8/15 | 1.000 | Not proven |
+| Hierarchical risk parity | 0.30 | 74.7% | 20.2% | -0.20 | -0.52 | 0.11 | 0.210 | -0.21 | 3/15 | 1.000 | Not proven |
+| Minimum CVaR | 0.30 | 74.1% | 30.3% | -0.20 | -0.58 | 0.14 | 0.280 | -0.24 | 7/15 | 1.000 | Not proven |
 
 ![Multi-asset ETFs](images/backtest_1.png)
 
@@ -88,7 +83,7 @@ Assets: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. Test period starts 2012-01-
 | Risk parity | 0.78 | 99.3% | 15.3% | 0.00 | -0.05 | 0.05 | 0.956 | 0.00 | 9/15 | 1.000 | Not proven |
 | Equal weight | 0.77 | 99.3% | 14.3% | - | - | - | - | - | - | - | Baseline |
 | Minimum variance | 0.68 | 98.3% | 43.7% | -0.10 | -0.36 | 0.16 | 0.456 | -0.11 | 6/15 | 1.000 | Not proven |
-| Minimum CVaR | 0.63 | 97.4% | 86.5% | -0.14 | -0.44 | 0.13 | 0.310 | -0.19 | 4/15 | 1.000 | Not proven |
+| Minimum CVaR | 0.63 | 97.4% | 86.6% | -0.14 | -0.44 | 0.13 | 0.310 | -0.19 | 4/15 | 1.000 | Not proven |
 | Max Sharpe (shrunk) | 0.62 | 97.2% | 202.6% | -0.15 | -0.44 | 0.10 | 0.272 | -0.25 | 5/15 | 1.000 | Not proven |
 | Max Sharpe (sample) | 0.59 | 96.3% | 224.5% | -0.19 | -0.54 | 0.11 | 0.243 | -0.28 | 6/15 | 1.000 | Not proven |
 
@@ -161,8 +156,8 @@ Equal weight portfolio of the multi-asset etfs, starting value 100,000.
 |---|---|---|---|---|---|
 | normal | 107,146 | 9,727 | 13,304 | 15,683 | 18,638 |
 | student_t | 107,161 | 9,675 | 13,244 | 16,064 | 18,666 |
-| bootstrap | 107,308 | 9,319 | 14,005 | 17,079 | 20,941 |
-| garch | 106,067 | 11,674 | 18,203 | 22,297 | 28,575 |
+| bootstrap | 107,308 | 9,319 | 14,005 | 17,080 | 20,941 |
+| garch | 106,067 | 11,674 | 18,203 | 22,298 | 28,575 |
 
 ### Accuracy of one day 95% VaR
 
@@ -173,12 +168,15 @@ A model passes when both the number of breaches (Kupiec test) and their spacing
 |---|---|---|---|---|---|---|
 | historical | 183 | 186 | 4.9% | 0.798 | 0.000 | Fail |
 | normal | 160 | 186 | 4.3% | 0.042 | 0.000 | Fail |
-| student_t | 242 | 186 | 6.5% | 0.000 | 0.000 | Fail |
+| student_t | 241 | 186 | 6.5% | 0.000 | 0.000 | Fail |
 | garch | 194 | 186 | 5.2% | 0.570 | 0.033 | Fail |
 
 ### Stress periods
 
 | Period | Return | Max drawdown | Worst day |
 |---|---|---|---|
+| Late 2018 sell-off | -7.2% | -7.8% | -1.5% |
 | COVID crash 2020 | -19.5% | -20.4% | -6.2% |
 | Rate rises 2022 | -18.9% | -19.2% | -3.0% |
+| India correction 2024-25 | 0.6% | -5.4% | -2.1% |
+| Tariff sell-off 2025 | -8.2% | -8.4% | -3.4% |

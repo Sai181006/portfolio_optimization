@@ -34,6 +34,8 @@ The demo portfolio and its prices are made up, so the app opens without a data c
    testing seven ideas. Trying targets until one looks good does not work here
 3. The answer weighs that evidence with the change in risk and the one-off cost of trading
 
+Risk has to fall both in the estimate for your exact trades and in the month-by-month test.
+
 | Evidence | Risk falls by a tenth or more | Cost | Answer |
 |---|---|---|---|
 | Better | any | any | Supported |
@@ -65,7 +67,7 @@ trading costs. Sharpe ratios:
 | Strategy | Multi-asset ETFs | US sector ETFs | Large US stocks |
 |---|---|---|---|
 | Equal weight | 0.50 | 0.77 | **1.09** |
-| Max Sharpe (shrunk) | **0.52** | 0.62 | 0.82 |
+| Max Sharpe (shrunk) | 0.50 | 0.62 | 0.82 |
 | Max Sharpe (sample) | 0.50 | 0.59 | 0.76 |
 | Hierarchical risk parity | 0.30 | **0.80** | 0.98 |
 | Risk parity | 0.43 | 0.78 | 1.06 |
@@ -93,7 +95,7 @@ The `risk` command goes beyond a single GBM path:
 
 - Simulates one year with multivariate normal, Student-t, block bootstrap and GARCH(1,1) models
 - Checks one day VaR forecasts against real losses with the Kupiec and Christoffersen tests
-- Replays the 2020 crash and the 2022 rate rises
+- Replays past crises, including the 2020 crash and the 2022 rate rises
 
 ```
 uv run portopt risk --tickers SPY,TLT,GLD --strategy "Risk parity"
