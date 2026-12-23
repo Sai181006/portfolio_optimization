@@ -7,23 +7,30 @@ and do no calculations of their own; those are in src/portopt.
 import sys
 from pathlib import Path
 
-import streamlit as st
-
 sys.path[:0] = [str(Path(__file__).parent / "src"), str(Path(__file__).parent)]
 
-from views import common  # noqa: E402
+# Worker processes (see jobs.py) load this file under another name. Without this check each
+# of them would run the whole page.
+if __name__ == "__main__":
+    import streamlit as st
 
-st.set_page_config(page_title="Portfolio Check-up", page_icon="🩺", layout="wide")
+    from views import common
 
-page = st.navigation(
-    [
-        st.Page("views/overview.py", title="Overview", icon=":material/dashboard:", default=True),
-        st.Page("views/holdings.py", title="My holdings", icon=":material/edit_note:"),
-        st.Page("views/risk.py", title="Risk", icon=":material/warning:"),
-        st.Page("views/rebalance.py", title="Rebalance", icon=":material/balance:"),
-        st.Page("views/lab.py", title="Strategy lab", icon=":material/science:"),
-    ]
-)
-common.sidebar()
-page.run()
-st.caption("For education only. Not investment advice. Past performance does not predict results.")
+    st.set_page_config(page_title="Portfolio Check-up", page_icon="🩺", layout="wide")
+
+    page = st.navigation(
+        [
+            st.Page(
+                "views/overview.py", title="Overview", icon=":material/dashboard:", default=True
+            ),
+            st.Page("views/holdings.py", title="My holdings", icon=":material/edit_note:"),
+            st.Page("views/risk.py", title="Risk", icon=":material/warning:"),
+            st.Page("views/rebalance.py", title="Rebalance", icon=":material/balance:"),
+            st.Page("views/lab.py", title="Strategy lab", icon=":material/science:"),
+        ]
+    )
+    common.sidebar()
+    page.run()
+    st.caption(
+        "For education only. Not investment advice. Past performance does not predict results."
+    )

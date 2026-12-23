@@ -1,6 +1,8 @@
 import pytest
 from tests_support import make_prices
 
+from portopt import jobs
+
 
 @pytest.fixture
 def prices():
@@ -22,3 +24,12 @@ def csv_file(prices, tmp_path):
 @pytest.fixture(autouse=True)
 def offline_rates(monkeypatch):
     monkeypatch.setattr("portopt.rates.latest_rate", lambda: (0.03, "test rate"))
+
+
+@pytest.fixture(autouse=True)
+def in_thread(monkeypatch):
+    """Run the slow test in a thread, starting fresh each time. test_jobs.py uses processes."""
+    runner = jobs.Runner(workers=0)
+    monkeypatch.setattr(jobs, "runner", runner)
+    yield runner
+    runner.close()

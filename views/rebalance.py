@@ -3,7 +3,7 @@
 import pandas as pd
 import streamlit as st
 
-from portopt import charts, decision, rebalance, report
+from portopt import charts, decision, jobs, rebalance, report
 from portopt.currency import money
 from views import common
 
@@ -20,7 +20,7 @@ OWN = "My own percentages"
 
 @st.cache_data(show_spinner="Testing every target against doing nothing...")
 def evidence(_held, key, rate, limit, cost_bps):
-    return decision.compare(_held, rate, limit, cost_bps)
+    return jobs.runner.run(decision.work(_held, rate, limit, cost_bps))
 
 
 st.title("Rebalance")
@@ -143,7 +143,7 @@ if goal != OWN:
     try:
         key = (held.lots, held.today, held.base, held.source)
         study = evidence(held, key, common.rate(), limit, costs.buy_bps)
-    except (ValueError, RuntimeError) as error:
+    except (ValueError, RuntimeError, jobs.Unavailable) as error:
         problem = str(error)
 verdict = decision.judge(held, trades, study, GOALS.get(goal, OWN))
 

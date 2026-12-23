@@ -236,7 +236,10 @@ uv run uvicorn portopt.api:app
 | `POST /rebalance` | trades, fees, tax estimate and whether the change is worth it |
 | `POST /optimize` | maximum Sharpe weights, expected return and volatility |
 | `POST /backtest` | metrics, verdict and conclusion |
+| `POST /rebalance/jobs`, `POST /backtest/jobs` | a job ID at once, for the two slow endpoints |
+| `GET /jobs/{id}` | `working`, `failed` or `done` with the answer. Kept for up to 15 minutes |
 | `GET /health` | service status |
+| `GET /metrics` | request times, shared tests and price sources, in Prometheus format |
 
 ```json
 {"holdings": [{"ticker": "INFY.NS", "quantity": 10, "average_cost": 1450}, {"ticker": "GOLDBEES.NS", "quantity": 50}]}
@@ -249,6 +252,15 @@ uv run uvicorn portopt.api:app
 {"tickers": ["SPY", "TLT", "GLD"], "start": "2018-01-01", "max_weight": 0.6}
 ```
 
+The slow test runs in worker processes, and identical requests share one run. Set
+`PORTOPT_WORKERS` to change how many (default: one per core, up to two; 0 saves memory). To
+measure it on your machine:
+
+```
+uv run python scripts/load_test.py --users 8
+uv run python scripts/load_test.py --users 8 --identical
+```
+
 The API has no authentication or rate limiting, so keep it on your own machine or put it
 behind a gateway that adds both.
 
@@ -258,7 +270,8 @@ Docker:
 
 ```
 docker build -t portopt .
-docker run -p 8501:8501 portopt
+docker run -p 8501:8501 portopt                                                 # web app
+docker run -p 8000:8000 portopt uvicorn portopt.api:app --host 0.0.0.0          # API
 ```
 
 Streamlit Community Cloud: create a new app from this repository and choose `app.py` as the

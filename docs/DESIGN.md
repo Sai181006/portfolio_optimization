@@ -14,6 +14,7 @@ flowchart TB
     R["Trades, fees, tax<br/>rebalance.py"]
     D["Is it worth it?<br/>decision.py"]
   end
+  J["Queue, shared results<br/>and worker processes<br/>jobs.py"]
   P["Valued portfolio<br/>portfolio.py"]
   M["Calculations<br/>exposure, scenarios, optimize,<br/>strategies, backtest, verdict"]
   subgraph Data
@@ -26,7 +27,8 @@ flowchart TB
   A --> K & R & D
   C --> K
   K & R & D --> P
-  K & R & D --> M
+  K & R --> M
+  D -->|slow test| J --> M
   P --> H & X & F
   F --> S
 ```
@@ -56,8 +58,39 @@ and its limit is shown on the page.
 **Failures that a user can fix are errors; the rest are notes.** A misspelled ticker stops the
 page. A missing benchmark only hides the comparison.
 
-**Nothing about the user is stored.** No accounts or database. Holdings live in memory and can
-be downloaded as a file. The price cache on disk holds tickers and prices only.
+**Nothing about the user is stored.** No accounts or database. Holdings live in memory and
+can be downloaded as a file. A background job can be read for 15 minutes. The last 64 test
+results stay in memory until newer ones replace them; they hold the mix, not the amounts. The
+price cache on disk holds tickers and prices only.
+
+**The slow test runs in worker processes.** It is pure calculation, and Python threads take
+turns at that. Eight people in eight threads each waited for all eight tests. Now tests queue
+for a few workers, and the web process stays free to answer.
+
+| Slowest reply, 2 CPU cores | Before | After |
+|---|---|---|
+| 1 person | 6.4 s | 5.8 s |
+| 8 people, different requests | 62.3 s | 30.1 s |
+| 8 people, same request | 63.0 s | 6.6 s |
+| Health check meanwhile (95th percentile, different requests) | 313 ms | 11 ms |
+
+Measured over HTTP with `scripts/load_test.py`: made-up prices, seven holdings, seven strategies,
+one run of each. Times vary by machine.
+
+**Identical tests are calculated once.** The key is a hash of the returns, weights and settings,
+so a result can never be out of date. It leaves out amounts: people with the same mix share a
+test, and each still gets their own trades and costs.
+
+**A full queue says so.** After 20 unfinished tests, new ones get a 503 and a time to retry. A
+long silent wait would only make people press the button again.
+
+**No Redis or Celery yet.** One web process with local workers meets the need and has nothing
+extra to run or pay for. Several web servers would need a shared queue. That change would stay
+inside `jobs.py`.
+
+**Logs and metrics never hold amounts.** Each request has an ID, repeated in the reply and in
+every log line written while answering it. `/metrics` counts requests, shared tests and where
+prices came from, without tickers. A log line does name a ticker when no provider has it.
 
 ## Rules the tests protect
 
@@ -66,10 +99,15 @@ be downloaded as a file. The price cache on disk holds tickers and prices only.
 - Risk shares add up to 100%
 - A foreign share that does not move still gains when its currency does
 - Every page keeps working when all price sources are off
+- A worker gives exactly the same answer as a direct call
+- Identical work runs once, a crashed worker is replaced, and none outlives the app
 
 ## Known limits
 
+- Jobs and shared results live in one process. With `uvicorn --workers 2`, a job started in one
+  process cannot be read from the other, and a restart forgets them
+- Each worker uses about 225 MB. `PORTOPT_WORKERS=0` uses a thread instead on small machines
 - One process and an on-disk cache. Several servers would need a shared cache, and the pause
   after repeated provider failures is counted separately in each process
 - The API has no sign-in or rate limit
-- A page load that needs the full test takes several seconds
+- A page load that needs the full test takes several seconds, or longer when others are waiting

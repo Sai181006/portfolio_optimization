@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from portopt import sources
+from portopt import sources, telemetry
 
 MIN_OBSERVATIONS = 60
 CACHE_SECONDS = 86_400
@@ -196,6 +196,7 @@ def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool =
         raw = _read(saved)
         if raw is not None:
             prices = clean_prices(raw, tickers)
+            telemetry.price_requests.labels("cache").inc()
             return PriceData(
                 prices, saved.source, saved.fetched_at, notes=tuple(quality_notes(prices))
             )
@@ -209,10 +210,13 @@ def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool =
         except (sources.SourceDown, sources.UnknownTickers, ValueError) as error:
             logger.warning("%s: %s", source.label, error)
             problems.append(f"{source.label}: {error}")
-            providers_failed |= isinstance(error, sources.SourceDown)
+            if isinstance(error, sources.SourceDown):
+                providers_failed = True
+                telemetry.provider_failures.labels(source.label).inc()
             continue
         if use_cache:
             _save(raw, tickers, start, end, source.label)
+        telemetry.price_requests.labels(source.label).inc()
         notes = quality_notes(prices)
         if problems:
             notes.insert(0, f"Used {source.label} because {'; '.join(problems)}.")
@@ -223,6 +227,7 @@ def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool =
     if use_cache and (providers_failed or not problems):
         last = _last_saved(tickers, start, end)
         if last:
+            telemetry.price_requests.labels("old").inc()
             notes = quality_notes(last.prices)
             if last.stale:
                 notes.insert(
@@ -231,6 +236,7 @@ def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool =
                     f"stop on {last.last_date:%d %b %Y}.",
                 )
             return replace(last, notes=tuple(notes))
+    telemetry.price_requests.labels("none").inc()
     raise ValueError(f"No price data available. {reason}.")
 
 

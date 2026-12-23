@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from portopt import exposure, report
+from portopt import exposure, jobs, report
 from portopt.portfolio import Portfolio
 from portopt.rebalance import Plan, cap_weights
 from portopt.strategies import STRATEGIES, Strategy
@@ -69,6 +69,17 @@ def compare(
         window=window,
         cost_bps=cost_bps,
     )
+
+
+def work(portfolio: Portfolio, rate: float, limit: float, cost_bps: float) -> jobs.Work:
+    """The same test as compare(), ready to run in a worker.
+
+    The key leaves out amounts, so people who hold the same mix share one result.
+    """
+    key = jobs.fingerprint(
+        "compare", portfolio.returns, portfolio.weights, float(rate), float(limit), float(cost_bps)
+    )
+    return jobs.Work(key, compare, (portfolio, rate, limit, cost_bps))
 
 
 def judge(portfolio: Portfolio, trades: Plan, study: report.Study | None, name: str) -> Decision:

@@ -8,8 +8,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
-from portopt import backtest, metrics, rates, risk, scenarios, verdict
-from portopt.strategies import BASELINE, Strategy
+from portopt import backtest, jobs, metrics, rates, risk, scenarios, verdict
+from portopt.strategies import BASELINE, STRATEGIES, Strategy
 
 PERCENT = (
     "Breach rate",
@@ -55,6 +55,22 @@ def run_study(
     ).sort_values("Sharpe", ascending=False)
     judged = verdict.evaluate(results, risk_free, baseline, samples=samples)
     return Study(results, table, judged, verdict.conclusion(judged, baseline))
+
+
+def _run_named(
+    returns: pd.DataFrame, risk_free: pd.Series, names: tuple[str, ...], window: int, cost: float
+) -> Study:
+    """Strategies are looked up by name, because functions cannot be sent to a worker."""
+    chosen = {name: STRATEGIES[name] for name in names}
+    return run_study(returns, risk_free, chosen, window=window, cost_bps=cost)
+
+
+def work(
+    returns: pd.DataFrame, risk_free: pd.Series, names: tuple[str, ...], window: int, cost: float
+) -> jobs.Work:
+    """A study of built-in strategies, ready to run in a worker."""
+    arguments = (returns, risk_free, names, window, float(cost))
+    return jobs.Work(jobs.fingerprint("study", *arguments), _run_named, arguments)
 
 
 def add_benchmarks(

@@ -4,12 +4,18 @@ import datetime
 
 import streamlit as st
 
-from portopt import portfolio, rates
+from portopt import jobs, portfolio, rates
 from portopt.currency import money
 from portopt.holdings import Lot
 from portopt.portfolio import BENCHMARKS, Portfolio
 
 LOTS = "lots"
+
+
+@st.cache_resource(show_spinner=False)
+def start_worker() -> None:
+    """One is enough to begin with, and each takes about 225 MB."""
+    jobs.runner.warm_up(1)
 
 
 @st.cache_data(ttl=3600)
@@ -33,6 +39,7 @@ def is_demo() -> bool:
 
 
 def sidebar() -> None:
+    start_worker()
     with st.sidebar:
         st.markdown("### Settings")
         if is_demo():
