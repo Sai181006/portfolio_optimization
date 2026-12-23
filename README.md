@@ -128,7 +128,10 @@ Rolling three year windows, rebalanced quarterly, show how much the optimal weig
 - Backtests use today's ticker lists, so stock picks carry survivorship bias
 - No taxes, market impact or short selling; trading cost is a flat rate
 - Simulations assume the past is informative; none can foresee a new kind of crisis
-- Price data comes from Yahoo Finance through yfinance, for personal use only
+- Prices come from Yahoo Finance (through yfinance) or Tiingo's free plan. Both are for
+  personal use, so do not set a Tiingo key on a public deployment
+- Providers adjust past prices differently, so results can shift slightly between them.
+  Set `PORTOPT_SOURCES=yahoo` to always use Yahoo Finance
 
 ## How to Run
 
@@ -153,7 +156,33 @@ uv run streamlit run app.py
 ```
 
 The app has tabs for allocation, the efficient frontier, backtesting and risk. It reads
-Yahoo Finance, your own price CSV, or built-in synthetic sample data.
+market prices, your own price CSV, or built-in synthetic sample data.
+
+## Price Data
+
+Prices come from the first of these that works:
+
+```mermaid
+flowchart LR
+  C["Saved today"] -->|no| T["Tiingo"]
+  T -->|fails| Y["Yahoo Finance"]
+  Y -->|fails| O["Older saved prices, marked with their last date"]
+  O -->|none| E["Clear error"]
+```
+
+- One provider supplies every ticker, so differently adjusted series are never mixed
+- A provider that fails three times in a row is skipped for five minutes
+- A misspelled ticker is reported as an error, not treated as an outage
+- Daily moves above 25% and gaps longer than a week are pointed out, never corrected
+- The app, API and command line all say which source was used and how old the prices are
+
+Tiingo is optional. Set `TIINGO_API_KEY` to a free key to switch it on. It covers US tickers
+only here; others, such as `INFY.NS`, go straight to Yahoo Finance.
+
+```
+uv run portopt check-data --tickers SPY,TLT,GLD     # how often the two sources agree
+PORTOPT_SOURCES=none uv run portopt run             # saved prices only, as in an outage
+```
 
 ## Web API
 

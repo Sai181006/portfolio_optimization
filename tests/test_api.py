@@ -1,7 +1,10 @@
+from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
 from portopt.api import app
+from portopt.data import PriceData
 
 client = TestClient(app)
 
@@ -39,9 +42,12 @@ def test_backtest(body):
 
 
 def test_downloads_by_ticker(prices, monkeypatch):
-    monkeypatch.setattr("portopt.data.get_prices", lambda names, start, end: prices[names])
+    found = PriceData(prices[["ABC", "ZED"]], "Test source", datetime(2024, 1, 1), stale=True)
+    monkeypatch.setattr("portopt.data.fetch_prices", lambda names, start, end: found)
     reply = client.post("/optimize", json={"tickers": ["abc", "zed"]})
     assert set(reply.json()["weights"]) == {"ABC", "ZED"}
+    assert reply.json()["data"]["source"] == "Test source"
+    assert reply.json()["data"]["stale"] is True
 
 
 @pytest.mark.parametrize(

@@ -51,10 +51,17 @@ class BacktestRequest(MarketRequest):
     cost_bps: Annotated[float, Field(ge=0, le=500)] = 10.0
 
 
-def load(request: MarketRequest) -> pd.DataFrame:
+def load(request: MarketRequest) -> tuple[pd.DataFrame, dict]:
+    """Prices, and a description of where they came from."""
     if request.prices is None:
         names = data.parse_tickers(",".join(request.tickers))
-        return data.get_prices(names, request.start.isoformat(), request.end.isoformat())
+        found = data.fetch_prices(names, request.start.isoformat(), request.end.isoformat())
+        return found.prices, {
+            "source": found.source,
+            "last_date": found.last_date.isoformat(),
+            "stale": found.stale,
+            "notes": list(found.notes),
+        }
     sent = request.prices
     if any(len(values) != len(sent.dates) for values in sent.assets.values()):
         raise ValueError("Every asset needs one price per date.")
@@ -62,7 +69,13 @@ def load(request: MarketRequest) -> pd.DataFrame:
         raise ValueError("Dates must be unique.")
     frame = pd.DataFrame(sent.assets, index=pd.to_datetime(sent.dates))
     frame.columns = pd.Index([name.strip().upper() for name in frame.columns])
-    return data.clean_prices(frame, list(frame.columns))
+    prices = data.clean_prices(frame, list(frame.columns))
+    return prices, {
+        "source": "request",
+        "last_date": prices.index[-1].date().isoformat(),
+        "stale": False,
+        "notes": [],
+    }
 
 
 @app.get("/health")
@@ -74,7 +87,8 @@ def health() -> dict[str, str]:
 def optimize_portfolio(request: OptimizeRequest) -> dict:
     """Maximum Sharpe weights fitted to the whole price history."""
     try:
-        returns = data.calculate_returns(load(request))
+        prices, origin = load(request)
+        returns = data.calculate_returns(prices)
         mu, cov = estimators.estimate(
             returns,
             request.returns_method,
@@ -91,6 +105,7 @@ def optimize_portfolio(request: OptimizeRequest) -> dict:
         "weights": weights.to_dict(),
         "expected_return": optimize.portfolio_return(weights, mu),
         "volatility": optimize.portfolio_volatility(weights, cov),
+        "data": origin,
         "note": f"Fitted on past data. {DISCLAIMER}",
     }
 
@@ -106,7 +121,8 @@ def run_backtest(request: BacktestRequest) -> dict:
     if len(chosen) < 2:
         raise HTTPException(422, "Choose at least one strategy besides equal weight.")
     try:
-        returns = data.calculate_returns(load(request))
+        prices, origin = load(request)
+        returns = data.calculate_returns(prices)
         rate = report.rate_series(returns.index, request.risk_free_rate)
         study = report.run_study(
             returns, rate, chosen, window=request.window, cost_bps=request.cost_bps
@@ -118,5 +134,6 @@ def run_backtest(request: BacktestRequest) -> dict:
         "conclusion": study.conclusion,
         "metrics": study.metrics.to_dict(orient="index"),
         "verdict": verdict.to_dict(orient="index"),
+        "data": origin,
         "note": DISCLAIMER,
     }

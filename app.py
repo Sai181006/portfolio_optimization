@@ -27,7 +27,7 @@ from portopt import (  # noqa: E402
 from portopt.strategies import STRATEGIES  # noqa: E402
 
 CUSTOM = "Max Sharpe (custom settings)"
-SOURCES = ("Yahoo Finance", "Upload CSV", "Sample data (synthetic)")
+SOURCES = ("Market data", "Upload CSV", "Sample data (synthetic)")
 
 st.set_page_config(page_title="Portfolio Lab", page_icon="📈", layout="wide")
 
@@ -37,19 +37,23 @@ def latest_rate():
     return rates.latest_rate()
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading prices...")
+# Short, so a provider that recovers is noticed. Downloads themselves are saved on disk.
+@st.cache_data(ttl=300, show_spinner="Loading prices...")
 def load_prices(source, tickers, start, end, upload):
+    origin = None
+    found = ()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", UserWarning)
         if source == SOURCES[0]:
-            prices = data.get_prices(data.parse_tickers(tickers), start, end)
+            market = data.fetch_prices(data.parse_tickers(tickers), start, end)
+            prices, origin, found = market.prices, market.summary, market.notes
         elif source == SOURCES[1]:
             if upload is None:
                 raise ValueError("Choose a CSV file first.")
             prices = data.load_csv(io.BytesIO(upload))
         else:
             prices = sample.sample_prices()
-    return prices, [str(w.message) for w in caught if w.category is UserWarning]
+    return prices, origin, [*found, *(str(w.message) for w in caught)]
 
 
 @st.cache_data(show_spinner="Running the walk-forward backtest...")
@@ -220,7 +224,7 @@ if settings is None:
     st.stop()
 
 try:
-    prices, notes = load_prices(
+    prices, origin, notes = load_prices(
         *(settings[key] for key in ("source", "tickers", "start", "end", "upload"))
     )
     returns = data.calculate_returns(prices)
@@ -238,6 +242,8 @@ except (ValueError, RuntimeError, OSError) as error:
     st.error(str(error))
     st.stop()
 
+if origin:
+    st.caption(f"Prices: {origin}")
 for note in notes:
     st.warning(note)
 if settings["source"] == SOURCES[2]:

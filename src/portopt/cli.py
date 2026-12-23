@@ -44,9 +44,13 @@ def load(tickers: str, start: str, end: str, csv: Path | None) -> pd.DataFrame:
         names = data.parse_tickers(tickers)
         if csv:
             return data.load_csv(csv, names)
-        return data.get_prices(names, start, end)
+        found = data.fetch_prices(names, start, end)
     except (ValueError, OSError) as error:
         raise typer.BadParameter(str(error)) from error
+    typer.echo(f"Prices: {found.summary}")
+    for note in found.notes:
+        typer.echo(f"Note: {note}")
+    return found.prices
 
 
 def resolve_rate(value: float | None) -> float:
@@ -60,6 +64,22 @@ def resolve_rate(value: float | None) -> float:
 @app.callback()
 def main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
     logging.basicConfig(level=logging.INFO if verbose else logging.WARNING, format="%(message)s")
+
+
+@app.command("check-data")
+def check_data(
+    tickers: Tickers = "SPY,TLT,GLD,VNQ", start: Start = "2018-01-01", end: End = TODAY
+) -> None:
+    """Compare daily returns from two price sources."""
+    try:
+        table = data.compare_sources(data.parse_tickers(tickers), start, end)
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    shown = table.assign(
+        agree=table["agree"].map("{:.2%}".format),
+        largest_difference=table["largest_difference"].map("{:.2%}".format),
+    )
+    typer.echo(shown.to_string())
 
 
 @app.command()
