@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from portopt import data
@@ -71,6 +72,7 @@ def test_a_holding_that_stopped_trading_is_not_filled_forever(prices):
 
 
 def test_weekend_prices_of_one_asset_add_no_days(prices):
-    weekend = prices.index[4] + pd.Timedelta(days=1)
+    weekend = prices.index[3] + pd.Timedelta(days=1)
     raw = pd.concat([prices, pd.DataFrame({prices.columns[0]: 100.0}, index=[weekend])])
+    assert weekend.day_name() == "Saturday"
     assert weekend not in data.clean_prices(raw, list(prices.columns)).index
