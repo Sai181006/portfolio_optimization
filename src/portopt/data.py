@@ -1,18 +1,25 @@
-"""Price loading, validation and caching."""
+"""Price loading, validation, caching and fallback between providers."""
 
 import hashlib
+import json
 import logging
 import os
-import time
+import uuid
 import warnings
 from collections.abc import Sequence
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
-import yfinance as yf
+
+from portopt import sources, telemetry
 
 MIN_OBSERVATIONS = 60
+CACHE_SECONDS = 86_400
+JUMP = 0.25
+MAX_GAP_DAYS = 7
+AGREEMENT = 0.001
 CACHE_DIR = Path(os.environ.get("PORTOPT_CACHE", ".cache"))
 
 logger = logging.getLogger(__name__)
@@ -54,18 +61,48 @@ def clean_prices(prices: pd.DataFrame, tickers: Sequence[str]) -> pd.DataFrame:
     return common
 
 
-def download_prices(tickers: Sequence[str], start: str, end: str) -> pd.DataFrame:
-    """Download adjusted close prices from Yahoo Finance."""
-    # Parallel downloads can lock yfinance's local database, so fetch one at a time.
-    data = yf.download(
-        list(tickers), start=start, end=end, auto_adjust=True, progress=False, threads=False
-    )
-    if data is None or data.empty:
-        raise ValueError("No price data returned. Check the tickers, dates and connection.")
-    close = data["Close"]
-    if isinstance(close, pd.Series):
-        close = close.to_frame(tickers[0])
-    return close
+@dataclass(frozen=True)
+class PriceData:
+    """Validated prices and where they came from."""
+
+    prices: pd.DataFrame
+    source: str
+    fetched_at: datetime
+    stale: bool = False
+    notes: tuple[str, ...] = ()
+
+    @property
+    def last_date(self) -> date:
+        return self.prices.index[-1].date()
+
+    @property
+    def summary(self) -> str:
+        return (
+            f"{self.source}, downloaded {self.fetched_at:%d %b %Y %H:%M} UTC, "
+            f"latest price {self.last_date:%d %b %Y}"
+        )
+
+
+@dataclass(frozen=True)
+class Saved:
+    """One cached download and its description."""
+
+    path: Path
+    tickers: list[str]
+    start: str
+    end: str
+    source: str
+    fetched_at: datetime
+
+    @property
+    def complete(self) -> bool:
+        """True once the range had ended a full day before the download."""
+        return self.fetched_at.date() > date.fromisoformat(self.end)
+
+    @property
+    def fresh(self) -> bool:
+        age = datetime.now(UTC) - self.fetched_at
+        return self.complete or age.total_seconds() < CACHE_SECONDS
 
 
 def _cache_path(tickers: Sequence[str], start: str, end: str) -> Path:
@@ -73,25 +110,173 @@ def _cache_path(tickers: Sequence[str], start: str, end: str) -> Path:
     return CACHE_DIR / f"prices_{hashlib.sha256(key.encode()).hexdigest()[:16]}.parquet"
 
 
+def _save(raw: pd.DataFrame, tickers: Sequence[str], start: str, end: str, source: str) -> None:
+    path = _cache_path(tickers, start, end)
+    about = {
+        "tickers": list(tickers),
+        "start": start,
+        "end": end,
+        "source": source,
+        "fetched_at": datetime.now(UTC).isoformat(),
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Write then rename, so another reader never sees half a file.
+        partial = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        raw.to_parquet(partial)
+        partial.replace(path)
+        partial.write_text(json.dumps(about))
+        partial.replace(path.with_suffix(".json"))
+    except OSError as error:
+        logger.warning("Could not save prices: %s", error)
+
+
+def _describe(path: Path) -> Saved | None:
+    try:
+        about = json.loads(path.with_suffix(".json").read_text())
+        about["fetched_at"] = datetime.fromisoformat(about["fetched_at"])
+        return Saved(path=path, **about)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _read(saved: Saved) -> pd.DataFrame | None:
+    try:
+        return pd.read_parquet(saved.path)
+    except (OSError, ValueError):
+        logger.warning("Ignoring unreadable cache file %s", saved.path)
+        return None
+
+
+def _last_saved(tickers: Sequence[str], start: str, end: str) -> PriceData | None:
+    """Most recent saved prices that cover the tickers from the start date on.
+
+    The end date is part of the cache key and moves every day, so yesterday's download
+    has to be found by its description rather than by its file name.
+    """
+    found = [_describe(path) for path in CACHE_DIR.glob("prices_*.parquet")]
+    usable = [s for s in found if s and set(tickers) <= set(s.tickers) and s.start <= start]
+    for saved in sorted(usable, key=lambda s: (min(s.end, end), s.fetched_at), reverse=True):
+        raw = _read(saved)
+        if raw is None:
+            continue
+        raw = raw[(raw.index >= pd.Timestamp(start)) & (raw.index < pd.Timestamp(end))]
+        try:
+            prices = clean_prices(raw, tickers)
+        except ValueError:
+            continue
+        stale = saved.end < end or not saved.complete
+        return PriceData(prices, saved.source, saved.fetched_at, stale)
+    return None
+
+
+def quality_notes(prices: pd.DataFrame) -> list[str]:
+    """Things in the data a person should check. Nothing is corrected or removed."""
+    notes = []
+    moves = calculate_returns(prices)
+    for ticker in prices.columns:
+        jumps = moves.index[moves[ticker].abs() > JUMP]
+        if len(jumps):
+            days = ", ".join(f"{day:%Y-%m-%d}" for day in jumps[:3])
+            more = f" and {len(jumps) - 3} more" if len(jumps) > 3 else ""
+            notes.append(f"{ticker} moved more than {JUMP:.0%} in a day on {days}{more}.")
+    gaps = prices.index.to_series().diff().dt.days
+    for day, length in gaps[gaps > MAX_GAP_DAYS].head(3).items():
+        notes.append(f"No prices for {length:.0f} days before {day:%Y-%m-%d}.")
+    return notes
+
+
+def fetch_prices(tickers: Sequence[str], start: str, end: str, use_cache: bool = True) -> PriceData:
+    """Prices from the first place that has them: fresh cache, each provider, old cache.
+
+    One provider supplies every ticker. Mixing them would join series that were adjusted
+    for dividends and splits in different ways.
+    """
+    if use_cache and (saved := _describe(_cache_path(tickers, start, end))) and saved.fresh:
+        raw = _read(saved)
+        if raw is not None:
+            prices = clean_prices(raw, tickers)
+            telemetry.price_requests.labels("cache").inc()
+            return PriceData(
+                prices, saved.source, saved.fetched_at, notes=tuple(quality_notes(prices))
+            )
+
+    problems: list[str] = []
+    providers_failed = False
+    for source in sources.active_sources(tickers):
+        try:
+            raw = source.get(tickers, start, end)
+            prices = clean_prices(raw, tickers)
+        except (sources.SourceDown, sources.UnknownTickers, ValueError) as error:
+            logger.warning("%s: %s", source.label, error)
+            problems.append(f"{source.label}: {error}")
+            if isinstance(error, sources.SourceDown):
+                providers_failed = True
+                telemetry.provider_failures.labels(source.label).inc()
+            continue
+        if use_cache:
+            _save(raw, tickers, start, end, source.label)
+        telemetry.price_requests.labels(source.label).inc()
+        notes = quality_notes(prices)
+        if problems:
+            notes.insert(0, f"Used {source.label} because {'; '.join(problems)}.")
+        return PriceData(prices, source.label, datetime.now(UTC), notes=tuple(notes))
+
+    reason = "; ".join(problems) or "no price source is switched on for these tickers"
+    # A misspelled ticker or too short a range is the user's to fix, not an outage.
+    if use_cache and (providers_failed or not problems):
+        last = _last_saved(tickers, start, end)
+        if last:
+            telemetry.price_requests.labels("old").inc()
+            notes = quality_notes(last.prices)
+            if last.stale:
+                notes.insert(
+                    0,
+                    f"Live prices are unavailable ({reason}). Showing saved prices that "
+                    f"stop on {last.last_date:%d %b %Y}.",
+                )
+            return replace(last, notes=tuple(notes))
+    telemetry.price_requests.labels("none").inc()
+    raise ValueError(f"No price data available. {reason}.")
+
+
 def get_prices(
     tickers: Sequence[str], start: str, end: str, use_cache: bool = True
 ) -> pd.DataFrame:
-    """Validated prices, served from the local cache when possible."""
-    path = _cache_path(tickers, start, end)
-    # Ranges that reach today can still change, so they expire after a day.
-    fresh = path.exists() and (
-        end < date.today().isoformat() or time.time() - path.stat().st_mtime < 86_400
-    )
-    if use_cache and fresh:
-        logger.info("Using cached prices from %s", path)
-        return clean_prices(pd.read_parquet(path), tickers)
+    """Validated prices only. Anything worth knowing about them is raised as a warning."""
+    found = fetch_prices(tickers, start, end, use_cache)
+    for note in found.notes:
+        warnings.warn(note, stacklevel=2)
+    return found.prices
 
-    raw = download_prices(tickers, start, end)
-    prices = clean_prices(raw, tickers)
-    if use_cache:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        raw.to_parquet(path)
-    return prices
+
+def compare_sources(tickers: Sequence[str], start: str, end: str) -> pd.DataFrame:
+    """How often two providers report the same daily return, within 0.1 percentage points.
+
+    Returns are compared rather than prices, because providers may adjust past prices for
+    dividends from different starting points.
+    """
+    available = sources.active_sources(tickers)
+    if len(available) < 2:
+        raise ValueError("Comparing needs two price sources. Set TIINGO_API_KEY to add Tiingo.")
+    first, second = available[:2]
+    try:
+        left = calculate_returns(clean_prices(first.get(tickers, start, end), tickers))
+        right = calculate_returns(clean_prices(second.get(tickers, start, end), tickers))
+    except (sources.SourceDown, sources.UnknownTickers) as error:
+        raise ValueError(f"Could not compare sources: {error}") from error
+    days = left.index.intersection(right.index)
+    if days.empty:
+        raise ValueError("The two sources share no trading days.")
+    difference = (left.loc[days] - right.loc[days]).abs()
+    return pd.DataFrame(
+        {
+            "days": len(days),
+            "agree": (difference <= AGREEMENT).mean(),
+            "largest_difference": difference.max(),
+            "worst_day": difference.idxmax().dt.strftime("%Y-%m-%d"),
+        }
+    ).rename_axis("ticker")
 
 
 def load_csv(path: str | Path, tickers: Sequence[str] | None = None) -> pd.DataFrame:

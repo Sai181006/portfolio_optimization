@@ -9,19 +9,23 @@ import pandas as pd
 import typer
 
 from portopt import (
+    checkup,
     cpcv,
     data,
     estimators,
     explain,
     factors,
     forecast,
+    holdings,
     optimize,
+    portfolio,
     rates,
     report,
     risk,
     scenarios,
     var_backtest,
 )
+from portopt.currency import money
 from portopt.strategies import STRATEGIES
 
 app = typer.Typer(add_completion=False, help="Portfolio optimization and risk analysis.")
@@ -44,9 +48,13 @@ def load(tickers: str, start: str, end: str, csv: Path | None) -> pd.DataFrame:
         names = data.parse_tickers(tickers)
         if csv:
             return data.load_csv(csv, names)
-        return data.get_prices(names, start, end)
+        found = data.fetch_prices(names, start, end)
     except (ValueError, OSError) as error:
         raise typer.BadParameter(str(error)) from error
+    typer.echo(f"Prices: {found.summary}")
+    for note in found.notes:
+        typer.echo(f"Note: {note}")
+    return found.prices
 
 
 def resolve_rate(value: float | None) -> float:
@@ -60,6 +68,48 @@ def resolve_rate(value: float | None) -> float:
 @app.callback()
 def main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
     logging.basicConfig(level=logging.INFO if verbose else logging.WARNING, format="%(message)s")
+
+
+@app.command("checkup")
+def checkup_command(
+    file: Annotated[Path, typer.Argument(help="CSV with ticker, quantity, cost and date.")],
+    currency: Annotated[str, typer.Option(help="INR or USD.")] = "INR",
+    suffix: Annotated[str, typer.Option(help="Added to bare tickers, such as .NS.")] = "",
+    benchmark: Annotated[str | None, typer.Option(help="Ticker to compare with.")] = None,
+) -> None:
+    """Value your holdings and point out what stands out."""
+    base = currency.upper()
+    if base not in portfolio.BENCHMARKS:
+        raise typer.BadParameter(f"Currency must be one of: {', '.join(portfolio.BENCHMARKS)}")
+    try:
+        lots = holdings.read_csv(file.read_bytes(), suffix)
+        found = portfolio.build(lots, base, benchmark)
+        findings = checkup.check(found)
+    except (ValueError, OSError) as error:
+        raise typer.BadParameter(str(error)) from error
+    typer.echo(f"Prices: {found.source}")
+    for note in found.notes:
+        typer.echo(f"Note: {note}")
+    typer.echo(f"Value: {money(found.total, base)}")
+    for finding in findings:
+        typer.echo(f"\n[{finding.level.name}] {finding.title}\n  {finding.detail}")
+    typer.echo(f"\n{DISCLAIMER}")
+
+
+@app.command("check-data")
+def check_data(
+    tickers: Tickers = "SPY,TLT,GLD,VNQ", start: Start = "2018-01-01", end: End = TODAY
+) -> None:
+    """Compare daily returns from two price sources."""
+    try:
+        table = data.compare_sources(data.parse_tickers(tickers), start, end)
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    shown = table.assign(
+        agree=table["agree"].map("{:.2%}".format),
+        largest_difference=table["largest_difference"].map("{:.2%}".format),
+    )
+    typer.echo(shown.to_string())
 
 
 @app.command()

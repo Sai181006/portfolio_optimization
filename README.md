@@ -1,21 +1,51 @@
-# Portfolio Optimization & Monte Carlo Risk Analysis
+# Portfolio Check-up
 
-> For education only. This is not investment advice. Past performance does not predict future results.
+Most portfolio tools show you an "optimal" mix. This one starts from what you already own
+and asks a harder question: **is changing it worth it?** A suggestion has to beat doing
+nothing on your own holdings, after costs, before the app supports it.
+
+> For education only. This is not investment advice. Past performance does not predict future
+> results.
 
 ![Web app demo](docs/images/demo.gif)
 
-## Overview
+The demo portfolio and its prices are made up, so the app opens without a data connection.
 
-This project implements Modern Portfolio Theory (Markowitz optimization) combined with Monte Carlo simulation to analyze portfolio risk and return.
+## What It Does
 
-The system:
+| Page | Question it answers |
+|---|---|
+| **Overview** | What is it worth, did it beat an index fund, and does anything stand out? |
+| **Risk** | Which holding causes the risk, and what would a crash cost me? |
+| **Rebalance** | Which shares would I trade, what would fees and tax be, and is it worth it? |
+| **Strategy lab** | How do seven allocation rules compare on any list of tickers? |
 
-- Computes the asset allocation with the highest Sharpe ratio
-- Draws the efficient frontier, with random portfolios for comparison
-- Offers shrinkage estimators, Black-Litterman returns and weight limits
-- Simulates future portfolio value with Geometric Brownian Motion (GBM)
-- Computes Value at Risk (VaR) and Conditional Value at Risk (CVaR)
-- Backtests strategies walk-forward and tests whether any improvement is real
+- Type in holdings or upload a broker's CSV. They are kept in memory and never saved
+- Indian and US shares can be mixed: everything is converted to one currency
+- Trades come in whole shares, never spend money you lack, and can use new money only
+- Indian delivery charges and the 2026-27 tax rules are built in, and every rate can be changed
+- Prices keep working when a provider fails ([how](#price-data))
+
+## How "Is It Worth It?" Works
+
+1. All seven targets are tested at once against keeping your mix, month by month, using only
+   prices known at the time
+2. The difference in Sharpe ratio gets a bootstrap interval, and p-values are corrected for
+   testing seven ideas. Trying targets until one looks good does not work here
+3. The answer weighs that evidence with the change in risk and the one-off cost of trading
+
+| Evidence | Risk falls by a tenth or more | Cost | Answer |
+|---|---|---|---|
+| Better | any | any | Supported |
+| Worse | any | any | Not supported |
+| Not proven | yes | up to 1% | Worth it for lower risk, not for higher returns |
+| Not proven | yes | above 1% | Not supported: new money avoids the tax |
+| Not proven | no | any | Not worth it |
+
+The test leans toward keeping your mix, because you picked it already knowing how those
+shares did. The app says so next to every answer.
+
+How the code is organised, and why: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Mathematical Framework
 
@@ -125,10 +155,19 @@ Rolling three year windows, rebalanced quarterly, show how much the optimal weig
 
 - The `run` command assumes log-normal returns with constant drift and volatility
 - The `run` command is in-sample; use `backtest` for out-of-sample evidence
+- Holdings are a snapshot. Dividends received and shares already sold are not included, so the
+  yearly return is an estimate
+- Crash estimates use past links with the market, which tend to strengthen in a real crash
+- The tax estimate covers listed Indian shares, assumes no other sales that year and leaves
+  out surcharge. It is not tax advice
+- The rate for Indian cash is updated by hand in `rates.py`
 - Backtests use today's ticker lists, so stock picks carry survivorship bias
 - No taxes, market impact or short selling; trading cost is a flat rate
 - Simulations assume the past is informative; none can foresee a new kind of crisis
-- Price data comes from Yahoo Finance through yfinance, for personal use only
+- Prices come from Yahoo Finance (through yfinance) or Tiingo's free plan. Both are for
+  personal use, so do not set a Tiingo key on a public deployment
+- Providers adjust past prices differently, so results can shift slightly between them.
+  Set `PORTOPT_SOURCES=yahoo` to always use Yahoo Finance
 
 ## How to Run
 
@@ -152,8 +191,38 @@ Web app:
 uv run streamlit run app.py
 ```
 
-The app has tabs for allocation, the efficient frontier, backtesting and risk. It reads
-Yahoo Finance, your own price CSV, or built-in synthetic sample data.
+Check your own holdings from the command line. The file needs a ticker and a quantity
+column; average cost and purchase date are optional:
+
+```
+uv run portopt checkup holdings.csv --suffix .NS
+```
+
+## Price Data
+
+Prices come from the first of these that works:
+
+```mermaid
+flowchart LR
+  C["Saved today"] -->|no| T["Tiingo"]
+  T -->|fails| Y["Yahoo Finance"]
+  Y -->|fails| O["Older saved prices, marked with their last date"]
+  O -->|none| E["Clear error"]
+```
+
+- One provider supplies every ticker, so differently adjusted series are never mixed
+- A provider that fails three times in a row is skipped for five minutes
+- A misspelled ticker is reported as an error, not treated as an outage
+- Daily moves above 25% and gaps longer than a week are pointed out, never corrected
+- The app, API and command line all say which source was used and how old the prices are
+
+Tiingo is optional. Set `TIINGO_API_KEY` to a free key to switch it on. It covers US tickers
+only here; others, such as `INFY.NS`, go straight to Yahoo Finance.
+
+```
+uv run portopt check-data --tickers SPY,TLT,GLD     # how often the two sources agree
+PORTOPT_SOURCES=none uv run portopt run             # saved prices only, as in an outage
+```
 
 ## Web API
 
@@ -163,15 +232,33 @@ uv run uvicorn portopt.api:app
 
 | Endpoint | Returns |
 |---|---|
+| `POST /checkup` | value, risk share per holding, and the health check |
+| `POST /rebalance` | trades, fees, tax estimate and whether the change is worth it |
 | `POST /optimize` | maximum Sharpe weights, expected return and volatility |
 | `POST /backtest` | metrics, verdict and conclusion |
+| `POST /rebalance/jobs`, `POST /backtest/jobs` | a job ID at once, for the two slow endpoints |
+| `GET /jobs/{id}` | `working`, `failed` or `done` with the answer. Kept for up to 15 minutes |
 | `GET /health` | service status |
+| `GET /metrics` | request times, shared tests and price sources, in Prometheus format |
 
-Send either `tickers` or your own `prices`. Interactive documentation is at
+```json
+{"holdings": [{"ticker": "INFY.NS", "quantity": 10, "average_cost": 1450}, {"ticker": "GOLDBEES.NS", "quantity": 50}]}
+```
+
+`/optimize` and `/backtest` take either `tickers` or your own `prices`. Interactive documentation is at
 `http://127.0.0.1:8000/docs`.
 
 ```json
 {"tickers": ["SPY", "TLT", "GLD"], "start": "2018-01-01", "max_weight": 0.6}
+```
+
+The slow test runs in worker processes, and identical requests share one run. Set
+`PORTOPT_WORKERS` to change how many (default: one per core, up to two; 0 saves memory). To
+measure it on your machine:
+
+```
+uv run python scripts/load_test.py --users 8
+uv run python scripts/load_test.py --users 8 --identical
 ```
 
 The API has no authentication or rate limiting, so keep it on your own machine or put it
@@ -183,7 +270,8 @@ Docker:
 
 ```
 docker build -t portopt .
-docker run -p 8501:8501 portopt
+docker run -p 8501:8501 portopt                                                 # web app
+docker run -p 8000:8000 portopt uvicorn portopt.api:app --host 0.0.0.0          # API
 ```
 
 Streamlit Community Cloud: create a new app from this repository and choose `app.py` as the

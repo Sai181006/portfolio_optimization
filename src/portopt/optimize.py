@@ -70,10 +70,25 @@ def max_sharpe(
     min_weight: float = 0.0,
     max_weight: float = 1.0,
 ) -> pd.Series:
-    """Weights with the highest Sharpe ratio, labelled by ticker."""
+    """Weights with the highest Sharpe ratio, labelled by ticker.
+
+    When nothing is expected to beat cash every Sharpe ratio is negative, and the "best"
+    one belongs to the most volatile portfolio. That answer is refused.
+    """
+    if (mu <= risk_free_rate).all():
+        raise ValueError("No asset is expected to earn more than the risk-free rate.")
     return _solve(
         lambda w: -sharpe_ratio(w, mu, cov, risk_free_rate), mu.index, min_weight, max_weight
     )
+
+
+def max_sharpe_or_safest(
+    mu: pd.Series, cov: pd.DataFrame, risk_free_rate: float = 0.0, max_weight: float = 1.0
+) -> pd.Series:
+    """For rules that must always hold something: the lowest risk mix when nothing beats cash."""
+    if (mu <= risk_free_rate).all():
+        return min_variance(cov, max_weight=max_weight)
+    return max_sharpe(mu, cov, risk_free_rate, max_weight=max_weight)
 
 
 def min_variance(cov: pd.DataFrame, min_weight: float = 0.0, max_weight: float = 1.0) -> pd.Series:

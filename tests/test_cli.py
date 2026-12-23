@@ -1,5 +1,6 @@
 from typer.testing import CliRunner
 
+from portopt import sample
 from portopt.cli import app
 
 runner = CliRunner()
@@ -62,3 +63,16 @@ def test_run_accepts_views(csv_file):
     assert result.exit_code == 0, result.output
     assert "100.00%" in result.output
     assert runner.invoke(app, [*args, "--view", "ZED=0.9"]).exit_code != 0
+
+
+def test_checkup(tmp_path, monkeypatch):
+    monkeypatch.setattr("portopt.data.fetch_prices", sample.demo_fetch)
+    path = tmp_path / "holdings.csv"
+    path.write_text("Symbol,Qty,Avg price\nSOFTCO,500,300\nGOLDFUND,100,250\n")
+    args = ["checkup", str(path), "--currency", "usd", "--benchmark", "INDEX"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "Value: $" in result.output
+    assert "of your money is in SOFTCO" in result.output
+    path.write_text("nothing useful")
+    assert runner.invoke(app, args).exit_code != 0

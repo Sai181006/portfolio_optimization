@@ -32,17 +32,3 @@ def test_shortened_history_warns(prices):
     prices.loc[prices.index[:300], "ABC"] = np.nan
     with pytest.warns(UserWarning, match="ABC starts"):
         assert len(data.clean_prices(prices, ["ABC", "ZED"])) == 600
-
-
-def test_cache_avoids_second_download(prices, tmp_path, monkeypatch):
-    calls = []
-
-    def fake_download(*args):
-        calls.append(args)
-        return prices
-
-    monkeypatch.setattr(data, "CACHE_DIR", tmp_path)
-    monkeypatch.setattr(data, "download_prices", fake_download)
-    for _ in range(2):
-        data.get_prices(["ABC", "ZED"], "2019-01-01", "2020-01-01")
-    assert len(calls) == 1

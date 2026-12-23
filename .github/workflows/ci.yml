@@ -25,3 +25,22 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest --cov=portopt --cov-fail-under=80
+      - name: Eight people at once, all with the same request
+        run: uv run python scripts/load_test.py --users 8 --identical --max-seconds 60
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t portopt .
+      - name: Web app starts and reports healthy
+        run: |
+          docker run -d --name web -p 8501:8501 portopt
+          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors localhost:8501/_stcore/health
+      - name: API starts, and a worker answers a real test
+        run: |
+          docker run -d --name api -p 8000:8000 portopt uvicorn portopt.api:app --host 0.0.0.0
+          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors localhost:8000/health
+          docker exec api python -c "from portopt import decision, jobs, portfolio; print(jobs.runner.run(decision.work(portfolio.demo(), 0.06, 0.35, 12)).conclusion)"
+      - if: failure()
+        run: docker logs web; docker logs api
